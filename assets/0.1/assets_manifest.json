@@ -1,0 +1,897 @@
+{
+  "schemaVersion": "1.1.0",
+  "project": "灵脉双尊 (Spirit Vein: Two Sovereigns) - Level 1 Pixel Art Pack",
+  "logicalResolution": {
+    "width": 480,
+    "height": 270,
+    "groundY": 205
+  },
+  "pivotDefault": {
+    "x": 0.5,
+    "y": 1.0
+  },
+  "totalAssets": 39,
+  "assets": [
+    {
+      "id": "spr_sovereign_yang",
+      "category": "character",
+      "name": "玄阳道尊",
+      "src": "/assets/characters/spr_sovereign_yang.png",
+      "frameWidth": 16,
+      "frameHeight": 24,
+      "sheetWidth": 128,
+      "sheetHeight": 24,
+      "frameCount": 8,
+      "priority": "P0",
+      "status": "generated_pixel_png",
+      "animations": {
+        "idle": [
+          0,
+          1
+        ],
+        "ride": [
+          2,
+          3,
+          4,
+          5
+        ],
+        "drop_coin": [
+          6,
+          7
+        ]
+      }
+    },
+    {
+      "id": "spr_mount_horse",
+      "category": "mount",
+      "name": "踏云青驹",
+      "src": "/assets/characters/spr_mount_horse.png",
+      "frameWidth": 32,
+      "frameHeight": 24,
+      "sheetWidth": 576,
+      "sheetHeight": 24,
+      "frameCount": 18,
+      "priority": "P0",
+      "status": "generated_pixel_png",
+      "animations": {
+        "idle": [
+          0,
+          1
+        ],
+        "walk": [
+          2,
+          5
+        ],
+        "run": [
+          6,
+          11
+        ],
+        "graze": [
+          12,
+          15
+        ],
+        "tired": [
+          16,
+          17
+        ]
+      }
+    },
+    {
+      "id": "spr_crown",
+      "category": "item",
+      "name": "护道金印",
+      "src": "/assets/characters/spr_crown.png",
+      "frameWidth": 10,
+      "frameHeight": 10,
+      "sheetWidth": 60,
+      "sheetHeight": 10,
+      "frameCount": 6,
+      "priority": "P0",
+      "status": "generated_pixel_png",
+      "animations": {
+        "float": [
+          0,
+          3
+        ],
+        "dropped": [
+          4,
+          5
+        ]
+      }
+    },
+    {
+      "id": "spr_vagrant",
+      "category": "character",
+      "name": "凡尘散修",
+      "src": "/assets/characters/spr_vagrant.png",
+      "frameWidth": 14,
+      "frameHeight": 22,
+      "sheetWidth": 84,
+      "sheetHeight": 22,
+      "frameCount": 6,
+      "priority": "P0",
+      "status": "generated_pixel_png",
+      "animations": {
+        "idle": [
+          0,
+          1
+        ],
+        "walk": [
+          2,
+          5
+        ]
+      }
+    },
+    {
+      "id": "spr_peasant",
+      "category": "character",
+      "name": "外门杂役",
+      "src": "/assets/characters/spr_peasant.png",
+      "frameWidth": 14,
+      "frameHeight": 22,
+      "sheetWidth": 140,
+      "sheetHeight": 22,
+      "frameCount": 10,
+      "priority": "P0",
+      "status": "generated_pixel_png",
+      "animations": {
+        "idle": [
+          0,
+          1
+        ],
+        "walk": [
+          2,
+          5
+        ],
+        "run": [
+          6,
+          9
+        ]
+      }
+    },
+    {
+      "id": "spr_builder",
+      "category": "character",
+      "name": "阵修弟子",
+      "src": "/assets/characters/spr_builder.png",
+      "frameWidth": 16,
+      "frameHeight": 24,
+      "sheetWidth": 224,
+      "sheetHeight": 24,
+      "frameCount": 14,
+      "priority": "P0",
+      "status": "generated_pixel_png",
+      "animations": {
+        "idle": [
+          0,
+          1
+        ],
+        "walk": [
+          2,
+          5
+        ],
+        "build": [
+          6,
+          9
+        ],
+        "chop": [
+          10,
+          13
+        ]
+      }
+    },
+    {
+      "id": "spr_archer",
+      "category": "character",
+      "name": "御剑弟子",
+      "src": "/assets/characters/spr_archer.png",
+      "frameWidth": 16,
+      "frameHeight": 24,
+      "sheetWidth": 176,
+      "sheetHeight": 24,
+      "frameCount": 11,
+      "priority": "P0",
+      "status": "generated_pixel_png",
+      "animations": {
+        "idle": [
+          0,
+          1
+        ],
+        "walk": [
+          2,
+          5
+        ],
+        "aim": [
+          6,
+          7
+        ],
+        "shoot": [
+          8,
+          10
+        ]
+      }
+    },
+    {
+      "id": "spr_farmer",
+      "category": "character",
+      "name": "灵植弟子",
+      "src": "/assets/characters/spr_farmer.png",
+      "frameWidth": 16,
+      "frameHeight": 24,
+      "sheetWidth": 160,
+      "sheetHeight": 24,
+      "frameCount": 10,
+      "priority": "P0",
+      "status": "generated_pixel_png",
+      "animations": {
+        "idle": [
+          0,
+          1
+        ],
+        "walk": [
+          2,
+          5
+        ],
+        "farm": [
+          6,
+          9
+        ]
+      }
+    },
+    {
+      "id": "spr_knight",
+      "category": "character",
+      "name": "金丹护法",
+      "src": "/assets/characters/spr_knight.png",
+      "frameWidth": 18,
+      "frameHeight": 26,
+      "sheetWidth": 216,
+      "sheetHeight": 26,
+      "frameCount": 12,
+      "priority": "P0",
+      "status": "generated_pixel_png",
+      "animations": {
+        "idle": [
+          0,
+          1
+        ],
+        "walk": [
+          2,
+          5
+        ],
+        "block": [
+          6,
+          7
+        ],
+        "attack": [
+          8,
+          11
+        ]
+      }
+    },
+    {
+      "id": "spr_banker",
+      "category": "npc",
+      "name": "聚宝堂执事",
+      "src": "/assets/characters/spr_banker.png",
+      "frameWidth": 16,
+      "frameHeight": 24,
+      "sheetWidth": 128,
+      "sheetHeight": 24,
+      "frameCount": 8,
+      "priority": "P0",
+      "status": "generated_pixel_png",
+      "animations": {
+        "idle": [
+          0,
+          1
+        ],
+        "walk": [
+          2,
+          5
+        ],
+        "deposit": [
+          6,
+          7
+        ]
+      }
+    },
+    {
+      "id": "spr_merchant",
+      "category": "npc",
+      "name": "云游散商",
+      "src": "/assets/characters/spr_merchant.png",
+      "frameWidth": 32,
+      "frameHeight": 26,
+      "sheetWidth": 256,
+      "sheetHeight": 26,
+      "frameCount": 8,
+      "priority": "P0",
+      "status": "generated_pixel_png",
+      "animations": {
+        "idle": [
+          0,
+          1
+        ],
+        "walk": [
+          2,
+          5
+        ],
+        "drop": [
+          6,
+          7
+        ]
+      }
+    },
+    {
+      "id": "spr_guide_spirit",
+      "category": "npc",
+      "name": "太虚引导残魂",
+      "src": "/assets/characters/spr_guide_spirit.png",
+      "frameWidth": 16,
+      "frameHeight": 28,
+      "sheetWidth": 128,
+      "sheetHeight": 28,
+      "frameCount": 8,
+      "priority": "P0",
+      "status": "generated_pixel_png",
+      "animations": {
+        "float": [
+          0,
+          3
+        ],
+        "fade": [
+          4,
+          7
+        ]
+      }
+    },
+    {
+      "id": "spr_greedling",
+      "category": "enemy",
+      "name": "噬灵小魔",
+      "src": "/assets/enemies/spr_greedling.png",
+      "frameWidth": 16,
+      "frameHeight": 18,
+      "sheetWidth": 224,
+      "sheetHeight": 18,
+      "frameCount": 14,
+      "priority": "P0",
+      "status": "generated_pixel_png",
+      "animations": {
+        "run": [
+          0,
+          3
+        ],
+        "attack": [
+          4,
+          6
+        ],
+        "flee": [
+          7,
+          10
+        ],
+        "die": [
+          11,
+          13
+        ]
+      }
+    },
+    {
+      "id": "spr_masked_greed",
+      "category": "enemy",
+      "name": "铁面魔卒",
+      "src": "/assets/enemies/spr_masked_greed.png",
+      "frameWidth": 18,
+      "frameHeight": 20,
+      "sheetWidth": 180,
+      "sheetHeight": 20,
+      "frameCount": 10,
+      "priority": "P0",
+      "status": "generated_pixel_png",
+      "animations": {
+        "run": [
+          0,
+          3
+        ],
+        "attack": [
+          4,
+          6
+        ],
+        "break_mask": [
+          7,
+          9
+        ]
+      }
+    },
+    {
+      "id": "spr_floater",
+      "category": "enemy",
+      "name": "摄魂魔蝠",
+      "src": "/assets/enemies/spr_floater.png",
+      "frameWidth": 24,
+      "frameHeight": 24,
+      "sheetWidth": 360,
+      "sheetHeight": 24,
+      "frameCount": 15,
+      "priority": "P0",
+      "status": "generated_pixel_png",
+      "animations": {
+        "fly": [
+          0,
+          3
+        ],
+        "grab": [
+          4,
+          6
+        ],
+        "carry": [
+          7,
+          10
+        ],
+        "die": [
+          11,
+          14
+        ]
+      }
+    },
+    {
+      "id": "spr_rabbit",
+      "category": "wildlife",
+      "name": "林间灵兔",
+      "src": "/assets/wildlife/spr_rabbit.png",
+      "frameWidth": 10,
+      "frameHeight": 8,
+      "sheetWidth": 70,
+      "sheetHeight": 8,
+      "frameCount": 7,
+      "priority": "P0",
+      "status": "generated_pixel_png",
+      "animations": {
+        "idle": [
+          0,
+          1
+        ],
+        "hop": [
+          2,
+          4
+        ],
+        "die": [
+          5,
+          6
+        ]
+      }
+    },
+    {
+      "id": "spr_deer",
+      "category": "wildlife",
+      "name": "密林灵鹿",
+      "src": "/assets/wildlife/spr_deer.png",
+      "frameWidth": 24,
+      "frameHeight": 24,
+      "sheetWidth": 192,
+      "sheetHeight": 24,
+      "frameCount": 8,
+      "priority": "P0",
+      "status": "generated_pixel_png",
+      "animations": {
+        "idle": [
+          0,
+          1
+        ],
+        "run": [
+          2,
+          5
+        ],
+        "die": [
+          6,
+          7
+        ]
+      }
+    },
+    {
+      "id": "spr_frost_boar",
+      "category": "wildlife",
+      "name": "寒霜妖猪",
+      "src": "/assets/wildlife/spr_frost_boar.png",
+      "frameWidth": 26,
+      "frameHeight": 18,
+      "sheetWidth": 234,
+      "sheetHeight": 18,
+      "frameCount": 9,
+      "priority": "P0",
+      "status": "generated_pixel_png",
+      "animations": {
+        "idle": [
+          0,
+          1
+        ],
+        "charge": [
+          2,
+          5
+        ],
+        "die": [
+          6,
+          8
+        ]
+      }
+    },
+    {
+      "id": "bld_hall",
+      "category": "building",
+      "name": "宗门主殿",
+      "src": "/assets/buildings/bld_hall.png",
+      "frameWidth": 96,
+      "frameHeight": 72,
+      "sheetWidth": 384,
+      "sheetHeight": 72,
+      "frameCount": 4,
+      "priority": "P0",
+      "status": "generated_pixel_png",
+      "variants": [
+        "lv0_unlit",
+        "lv1_wood",
+        "lv2_daoist",
+        "lv3_stone"
+      ]
+    },
+    {
+      "id": "bld_wall",
+      "category": "building",
+      "name": "护山阵墙",
+      "src": "/assets/buildings/bld_wall.png",
+      "frameWidth": 24,
+      "frameHeight": 44,
+      "sheetWidth": 144,
+      "sheetHeight": 44,
+      "frameCount": 6,
+      "priority": "P0",
+      "status": "generated_pixel_png",
+      "variants": [
+        "mound",
+        "lv1_wood",
+        "lv2_stone",
+        "lv3_iron",
+        "damaged",
+        "talisman_active"
+      ]
+    },
+    {
+      "id": "bld_tower",
+      "category": "building",
+      "name": "御剑哨台",
+      "src": "/assets/buildings/bld_tower.png",
+      "frameWidth": 28,
+      "frameHeight": 64,
+      "sheetWidth": 112,
+      "sheetHeight": 64,
+      "frameCount": 4,
+      "priority": "P0",
+      "status": "generated_pixel_png",
+      "variants": [
+        "rock",
+        "lv1_wood",
+        "lv2_stone",
+        "lv3_roofed"
+      ]
+    },
+    {
+      "id": "bld_farm",
+      "category": "building",
+      "name": "灵田药圃",
+      "src": "/assets/buildings/bld_farm.png",
+      "frameWidth": 64,
+      "frameHeight": 36,
+      "sheetWidth": 256,
+      "sheetHeight": 36,
+      "frameCount": 4,
+      "priority": "P0",
+      "status": "generated_pixel_png",
+      "variants": [
+        "spring",
+        "lv1_mill",
+        "lv2_house",
+        "frozen"
+      ]
+    },
+    {
+      "id": "bld_shop_tools",
+      "category": "building",
+      "name": "外门工坊(剑/锤/农/护法)",
+      "src": "/assets/buildings/bld_shop_tools.png",
+      "frameWidth": 36,
+      "frameHeight": 32,
+      "sheetWidth": 144,
+      "sheetHeight": 32,
+      "frameCount": 4,
+      "priority": "P0",
+      "status": "generated_pixel_png",
+      "variants": [
+        "sword_shop",
+        "hammer_shop",
+        "farm_shop",
+        "knight_hall"
+      ]
+    },
+    {
+      "id": "bld_vagrant_camp",
+      "category": "building",
+      "name": "散修破庙",
+      "src": "/assets/buildings/bld_vagrant_camp.png",
+      "frameWidth": 48,
+      "frameHeight": 36,
+      "sheetWidth": 96,
+      "sheetHeight": 36,
+      "frameCount": 2,
+      "priority": "P0",
+      "status": "generated_pixel_png",
+      "variants": [
+        "active",
+        "abandoned"
+      ]
+    },
+    {
+      "id": "bld_merchant_hut",
+      "category": "building",
+      "name": "云游散商小筑",
+      "src": "/assets/buildings/bld_merchant_hut.png",
+      "frameWidth": 44,
+      "frameHeight": 34,
+      "sheetWidth": 88,
+      "sheetHeight": 34,
+      "frameCount": 2,
+      "priority": "P0",
+      "status": "generated_pixel_png",
+      "variants": [
+        "active",
+        "abandoned"
+      ]
+    },
+    {
+      "id": "bld_spirit_boat",
+      "category": "building",
+      "name": "渡海灵舟",
+      "src": "/assets/buildings/bld_spirit_boat.png",
+      "frameWidth": 84,
+      "frameHeight": 48,
+      "sheetWidth": 504,
+      "sheetHeight": 48,
+      "frameCount": 6,
+      "priority": "P0",
+      "status": "generated_pixel_png",
+      "variants": [
+        "wreck",
+        "keel",
+        "planks_25",
+        "planks_50",
+        "planks_75",
+        "ready"
+      ]
+    },
+    {
+      "id": "bld_portal_small",
+      "category": "enemy_structure",
+      "name": "林间魔眼与海港魔隙",
+      "src": "/assets/buildings/bld_portal_small.png",
+      "frameWidth": 48,
+      "frameHeight": 64,
+      "sheetWidth": 336,
+      "sheetHeight": 64,
+      "frameCount": 7,
+      "priority": "P0",
+      "status": "generated_pixel_png",
+      "variants": [
+        "closed",
+        "open_0",
+        "open_1",
+        "open_2",
+        "open_3",
+        "hit",
+        "ruin"
+      ]
+    },
+    {
+      "id": "bld_portal_cliff",
+      "category": "enemy_structure",
+      "name": "崖底魔窟",
+      "src": "/assets/buildings/bld_portal_cliff.png",
+      "frameWidth": 72,
+      "frameHeight": 96,
+      "sheetWidth": 360,
+      "sheetHeight": 96,
+      "frameCount": 5,
+      "priority": "P0",
+      "status": "generated_pixel_png",
+      "variants": [
+        "dormant",
+        "open_0",
+        "open_1",
+        "open_2",
+        "open_3"
+      ]
+    },
+    {
+      "id": "bld_shrine_sword",
+      "category": "shrine",
+      "name": "上古剑道碑",
+      "src": "/assets/buildings/bld_shrine_sword.png",
+      "frameWidth": 32,
+      "frameHeight": 52,
+      "sheetWidth": 128,
+      "sheetHeight": 52,
+      "frameCount": 4,
+      "priority": "P0",
+      "status": "generated_pixel_png",
+      "variants": [
+        "inactive",
+        "active_0",
+        "active_1",
+        "active_2"
+      ]
+    },
+    {
+      "id": "prop_trees",
+      "category": "environment",
+      "name": "古树与聚灵幼树",
+      "src": "/assets/props/prop_trees.png",
+      "frameWidth": 32,
+      "frameHeight": 68,
+      "sheetWidth": 160,
+      "sheetHeight": 68,
+      "frameCount": 5,
+      "priority": "P0",
+      "status": "generated_pixel_png",
+      "variants": [
+        "pine_a",
+        "pine_b",
+        "bamboo",
+        "spirit_sapling",
+        "marked_chop"
+      ]
+    },
+    {
+      "id": "prop_chest",
+      "category": "environment",
+      "name": "灵石宝箱",
+      "src": "/assets/props/prop_chest.png",
+      "frameWidth": 18,
+      "frameHeight": 14,
+      "sheetWidth": 36,
+      "sheetHeight": 14,
+      "frameCount": 2,
+      "priority": "P0",
+      "status": "generated_pixel_png",
+      "variants": [
+        "closed",
+        "opened"
+      ]
+    },
+    {
+      "id": "vfx_spirit_stone",
+      "category": "vfx",
+      "name": "下品灵石",
+      "src": "/assets/vfx/vfx_spirit_stone.png",
+      "frameWidth": 6,
+      "frameHeight": 6,
+      "sheetWidth": 24,
+      "sheetHeight": 6,
+      "frameCount": 4,
+      "priority": "P0",
+      "status": "generated_pixel_png",
+      "animations": {
+        "spin": [
+          0,
+          3
+        ]
+      }
+    },
+    {
+      "id": "vfx_flying_sword",
+      "category": "vfx",
+      "name": "御剑弹道",
+      "src": "/assets/vfx/vfx_flying_sword.png",
+      "frameWidth": 12,
+      "frameHeight": 4,
+      "sheetWidth": 36,
+      "sheetHeight": 4,
+      "frameCount": 3,
+      "priority": "P0",
+      "status": "generated_pixel_png",
+      "animations": {
+        "fly": [
+          0,
+          2
+        ]
+      }
+    },
+    {
+      "id": "vfx_talisman_wave",
+      "category": "vfx",
+      "name": "镇魔金符震波",
+      "src": "/assets/vfx/vfx_talisman_wave.png",
+      "frameWidth": 48,
+      "frameHeight": 48,
+      "sheetWidth": 192,
+      "sheetHeight": 48,
+      "frameCount": 4,
+      "priority": "P0",
+      "status": "generated_pixel_png",
+      "animations": {
+        "burst": [
+          0,
+          3
+        ]
+      }
+    },
+    {
+      "id": "ui_coin_slot",
+      "category": "ui",
+      "name": "灵石槽位气泡",
+      "src": "/assets/vfx/ui_coin_slot.png",
+      "frameWidth": 12,
+      "frameHeight": 12,
+      "sheetWidth": 36,
+      "sheetHeight": 12,
+      "frameCount": 3,
+      "priority": "P0",
+      "status": "generated_pixel_png",
+      "variants": [
+        "empty",
+        "filled",
+        "ready"
+      ]
+    },
+    {
+      "id": "bg_sky_palettes",
+      "category": "background",
+      "name": "昼夜与血月天穹色板",
+      "src": "/assets/backgrounds/bg_sky_palettes.png",
+      "frameWidth": 480,
+      "frameHeight": 205,
+      "sheetWidth": 480,
+      "sheetHeight": 820,
+      "frameCount": 4,
+      "priority": "P0",
+      "status": "generated_pixel_png"
+    },
+    {
+      "id": "bg_mountains_far",
+      "category": "background",
+      "name": "远景仙山云海(无缝视差)",
+      "src": "/assets/backgrounds/bg_mountains_far.png",
+      "frameWidth": 480,
+      "frameHeight": 205,
+      "sheetWidth": 480,
+      "sheetHeight": 205,
+      "frameCount": 1,
+      "priority": "P0",
+      "status": "generated_pixel_png"
+    },
+    {
+      "id": "bg_forest_mid",
+      "category": "background",
+      "name": "中景竹林松涛(无缝视差)",
+      "src": "/assets/backgrounds/bg_forest_mid.png",
+      "frameWidth": 480,
+      "frameHeight": 205,
+      "sheetWidth": 480,
+      "sheetHeight": 205,
+      "frameCount": 1,
+      "priority": "P0",
+      "status": "generated_pixel_png"
+    },
+    {
+      "id": "bg_ground_water",
+      "category": "background",
+      "name": "地面路基与灵湖水面",
+      "src": "/assets/backgrounds/bg_ground_water.png",
+      "frameWidth": 480,
+      "frameHeight": 65,
+      "sheetWidth": 480,
+      "sheetHeight": 65,
+      "frameCount": 1,
+      "priority": "P0",
+      "status": "generated_pixel_png"
+    }
+  ]
+}

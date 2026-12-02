@@ -1,0 +1,47 @@
+{
+  "levelId": "realm_01_qingyun",
+  "name": "青云初境 · 凡尘灵岛",
+  "worldBounds": { "minX": -6000, "maxX": 6000, "groundY": 205 },
+  "timeConfig": {
+    "dayDurationSec": 240,
+    "daylightSec": 140,
+    "duskSec": 20,
+    "nightSec": 80,
+    "daysPerSeason": 12,
+    "bloodMoonIntervalDays": 5
+  },
+  "playerSpawn": {
+    "x": -260,
+    "initialSpiritStones": 8,
+    "mountId": "spr_mount_horse"
+  },
+  "landmarks": [
+    { "id": "cliff_portal_west", "type": "portal_cliff", "x": -5800, "destructibleInMvp": false },
+    { "id": "shrine_sword_west", "type": "shrine_sword", "x": -4700, "cost": 6, "buffDays": 3 },
+    { "id": "portal_west_1", "type": "portal_small", "x": -3600, "hp": 450, "requiredForVictory": false },
+    { "id": "camp_west", "type": "vagrant_camp", "x": -2650, "protectedTreeRadius": 180 },
+    { "id": "chest_west", "type": "spirit_chest", "x": -2100, "stones": 10 },
+    { "id": "farm_slot_west", "type": "farm_slot", "x": -1650 },
+    { "id": "wall_west_2", "type": "wall_slot", "x": -1150 },
+    { "id": "tower_west_2", "type": "tower_slot", "x": -1060 },
+    { "id": "wall_west_1", "type": "wall_slot", "x": -520 },
+    { "id": "tower_west_1", "type": "tower_slot", "x": -440 },
+    { "id": "sect_hall", "type": "sect_hall", "x": 0, "initialLevel": 0 },
+    { "id": "tower_east_1", "type": "tower_slot", "x": 440 },
+    { "id": "wall_east_1", "type": "wall_slot", "x": 520 },
+    { "id": "spirit_boat", "type": "spirit_boat", "x": 950, "keelCost": 10, "plankTotalCost": 20, "launchCost": 10 },
+    { "id": "tower_east_2", "type": "tower_slot", "x": 1270 },
+    { "id": "wall_east_2", "type": "wall_slot", "x": 1350 },
+    { "id": "farm_slot_east", "type": "farm_slot", "x": 1850 },
+    { "id": "merchant_hut_east", "type": "merchant_hut", "x": 2350, "protectedTreeRadius": 160 },
+    { "id": "chest_east", "type": "spirit_chest", "x": 2900, "stones": 10 },
+    { "id": "camp_east", "type": "vagrant_camp", "x": 3300, "protectedTreeRadius": 180 },
+    { "id": "portal_east_1", "type": "portal_small", "x": 4300, "hp": 450, "requiredForVictory": true },
+    { "id": "portal_dock_east", "type": "portal_dock", "x": 5200, "hp": 650, "requiredForVictory": true },
+    { "id": "cloud_dock", "type": "dock_and_lighthouse", "x": 5750 }
+  ],
+  "victoryCondition": {
+    "requiredDestroyedPortals": ["portal_east_1", "portal_dock_east"],
+    "boatLaunchedAtDock": true
+  }
+}

@@ -1,0 +1,82 @@
+{
+  "schemaVersion": "0.2.0",
+  "iteration": "v0.2-polish",
+  "movementPhysics": {
+    "walkMaxSpeedPxS": 145,
+    "runMaxSpeedPxS": 235,
+    "tiredMaxSpeedPxS": 95,
+    "accelWalkPxS2": 680,
+    "accelRunPxS2": 920,
+    "decelFrictionPxS2": 840,
+    "turnDecelPxS2": 1650
+  },
+  "stamina": {
+    "max": 100,
+    "sprintDrainPerSec": 16,
+    "passiveRegenPerSec": 8,
+    "grazeTriggerDelaySec": 0.45,
+    "grazeRegenPerSec": 42,
+    "lowWarningThreshold": 30,
+    "exhaustedLockSec": 2.5
+  },
+  "inputFeel": {
+    "doubleTapSprintWindowMs": 220,
+    "shortPressMaxMs": 180,
+    "rapidDropIntervalMs": 140,
+    "slotCompleteLockMs": 450,
+    "inputBufferWindowMs": 120,
+    "gamepadDeadzone": 0.18,
+    "gamepadSprintStickThreshold": 0.82
+  },
+  "sceneInteraction": {
+    "slotMagnetRadiusPx": 28,
+    "slotHideHysteresisPx": 36,
+    "partialSlotRefundDelaySec": 1.2,
+    "partialSlotRefundLeaveDistPx": 48,
+    "sanctuaryTreeExtraHoldSec": 0.6,
+    "coinBounceRestitution": 0.42,
+    "purseMaxStones": 24,
+    "purseWarningRatio": 0.85,
+    "deerSpookDetectRangePx": 90,
+    "talismanWaveTriggerHpRatio": 0.3,
+    "talismanWaveRadiusPx": 110,
+    "talismanWaveKnockbackPx": 68,
+    "talismanWaveDamage": 40
+  },
+  "cameraAndJuice": {
+    "lookAheadWalkPx": 48,
+    "lookAheadRunPx": 72,
+    "cameraLerpSpeed": 4.2,
+    "hitFlashDurationMs": 60,
+    "maskBreakHitstopMs": 40,
+    "crownDropHitstopMs": 80,
+    "screenShakePresets": {
+      "maskBreak": { "amplitudePx": 1.5, "durationMs": 90 },
+      "talismanWave": { "amplitudePx": 3.0, "durationMs": 180 },
+      "crownDrop": { "amplitudePx": 3.5, "durationMs": 220 },
+      "bloodMoon": { "amplitudePx": 1.0, "durationMs": 600 }
+    }
+  },
+  "aiRules": {
+    "stopOuterTasksAtDaySec": 125,
+    "forceRetreatAtDaySec": 140,
+    "outerCancelDistancePx": 500,
+    "retreatSpeedMultiplier": 1.18,
+    "victoryRetreatSpeedMultiplier": 1.25,
+    "nightGateSafetyLock": true,
+    "wallRepairSafeInsetPx": 12,
+    "archerRebalanceHysteresisCount": 2,
+    "autoCoinHandinRadiusPx": 42,
+    "stuckDetectionSec": 1.5,
+    "stuckMinDisplacementPx": 4,
+    "builderTaskWeights": {
+      "repairOuterWall": { "weight": 100, "maxWorkers": 2 },
+      "boatPushOrKeel": { "weight": 85, "maxWorkers": 4 },
+      "buildWallOrTower": { "weight": 75, "maxWorkers": 2 },
+      "buildFarmOrShop": { "weight": 65, "maxWorkers": 2 },
+      "chopTree": { "weight": 45, "maxWorkers": 1 }
+    },
+    "knightSquadFormationOffsetsPx": [0, -18, -30, -42, -54],
+    "knightEngagePortalRangePx": 210
+  }
+}
