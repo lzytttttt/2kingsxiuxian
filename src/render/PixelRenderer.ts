@@ -1,4 +1,4 @@
-import { PLAYER, VIEW, WALL } from '../config/balance';
+import { HERMIT, MARROW, MOUNTS, PLAYER, VEIN, VIEW, WALL, mountSpec } from '../config/balance';
 import { TUNING } from '../config/tuning';
 import type { Camera } from '../engine/Camera';
 import type {
@@ -39,6 +39,8 @@ export interface FocusInfo {
   hold?: number;
   holdCost?: number;
   scale?: number;
+  /** v0.3：灵髓门槛（气泡显示紫色灵髓图标） */
+  marrowCost?: number;
 }
 
 const ROLE_COLOR: Record<string, string> = {
@@ -64,7 +66,6 @@ const ENEMY_SPRITE: Record<string, string> = {
   masked: 'spr_masked_greed',
   floater: 'spr_floater',
 };
-
 const WILDLIFE_SPRITE: Record<string, string> = {
   rabbit: 'spr_rabbit',
   deer: 'spr_deer',
@@ -84,6 +85,9 @@ const STRUCT_TOP: Record<string, number> = {
   dock: 84,
   portal: 68,
   cliff: 96,
+  vault: 46,
+  stable: 40,
+  workshop: 40,
 };
 
 function structureTop(s: Structure): number {
@@ -112,6 +116,12 @@ function structureTop(s: Structure): number {
       return 68;
     case 'cliff':
       return 96;
+    case 'vault':
+      return s.level > 0 ? 48 : 20;
+    case 'stable':
+      return 28;
+    case 'workshop':
+      return 42;
     default:
       return 40;
   }
@@ -164,13 +174,19 @@ export class PixelRenderer {
     this.drawAmbient(s, world, camera);
     this.drawGrassPatches(s, world, camera);
     this.drawTrees(s, world, camera);
+    this.drawVeins(s, world, camera);
+    this.drawHabitatHuts(s, world, camera);
     this.drawStructures(s, world, camera);
+    this.drawSiegeUnits(s, world, camera);
     this.drawWildlife(s, world, camera);
     this.drawTools(s, world, camera);
+    this.drawPills(s, world, camera);
+    this.drawMarrowDrops(s, world, camera);
     this.drawCoins(s, world, camera);
     this.drawDisciples(s, world, camera);
     this.drawEnemies(s, world, camera);
     this.drawPlayer(s, world, camera);
+    this.drawHermits(s, world, camera);
     this.drawCrown(s, world, camera);
     this.drawProjectiles(s, world, camera);
     this.drawVfx(s, world, camera);
@@ -440,6 +456,313 @@ export class PixelRenderer {
   }
 
   // ────────────────────────────── 建筑 ──────────────────────────────
+  // ────────────────────────────── v0.3 灵脉 / 栖息地 / 弩车 / 掉落 ──────────────────────────────
+  private drawVeins(ctx: CanvasRenderingContext2D, world: World, camera: Camera): void {
+    const base = VIEW.groundY;
+    const t = world.elapsed;
+    for (const vein of world.spiritVeins) {
+      const x = this.sx(vein.x, camera);
+      if (!this.visible(x, 90)) continue;
+      const active = vein.state === 'active';
+      const building = vein.state === 'building';
+      const corrupted = vein.state === 'corrupted';
+      const color = corrupted ? '#8B3FA8' : active ? '#7CE8D8' : '#5FA8A3';
+      const pulse = 0.55 + Math.sin(vein.pulse) * 0.2;
+
+      // 地面灵纹
+      ctx.save();
+      ctx.translate(x, base - 1);
+      ctx.scale(1, 0.3);
+      ctx.strokeStyle = corrupted
+        ? `rgba(122,59,143,${0.25 + pulse * 0.2})`
+        : `rgba(124,232,216,${corrupted ? 0.15 : pulse * 0.5})`;
+      ctx.lineWidth = 1.5;
+      ctx.beginPath();
+      ctx.arc(0, 0, active ? 36 : 28, 0, Math.PI * 2);
+      ctx.stroke();
+      if (active) {
+        ctx.rotate(t * 0.4);
+        ctx.setLineDash([5, 6]);
+        ctx.beginPath();
+        ctx.arc(0, 0, 27, 0, Math.PI * 2);
+        ctx.stroke();
+        ctx.setLineDash([]);
+        for (let i = 0; i < 8; i++) {
+          const a = (Math.PI / 4) * i;
+          ctx.fillStyle = `rgba(168,230,207,${0.5 + pulse * 0.3})`;
+          ctx.fillRect(Math.cos(a) * 36 - 1, Math.sin(a) * 36 - 1, 2, 2);
+        }
+      }
+      ctx.restore();
+
+      // 石柱与灵石
+      if (corrupted) {
+        pxRect(ctx, x - 4, base - 26, 8, 26, '#2B1438');
+        pxRect(ctx, x - 6, base - 30, 4, 8, '#3C1642');
+        pxRect(ctx, x + 3, base - 22, 3, 6, '#3C1642');
+        ctx.fillStyle = `rgba(255,42,75,${0.4 + pulse * 0.35})`;
+        ctx.fillRect(x - 2, base - 22, 2, 2);
+        ctx.fillRect(x + 2, base - 18, 2, 2);
+        for (let i = 0; i < 3; i++) {
+          ctx.fillStyle = `rgba(90,30,90,${0.12 + Math.sin(t * 2 + i) * 0.06})`;
+          ctx.fillRect(x - 14 + i * 10, base - 34 - i * 4 + Math.sin(t + i) * 2, 6, 2);
+        }
+      } else {
+        pxRect(ctx, x - 5, base - 28, 10, 28, active ? '#3E6B7A' : '#46606A');
+        pxRect(ctx, x - 7, base - 31, 14, 4, active ? '#5FA8A3' : '#4C6C74');
+        const cy = base - (active ? 38 + Math.sin(t * 2.2) * 2 : 34);
+        const glow = ctx.createRadialGradient(x, cy, 1, x, cy, active ? 26 : 12);
+        glow.addColorStop(0, active ? 'rgba(124,232,216,0.55)' : 'rgba(95,168,163,0.22)');
+        glow.addColorStop(1, 'rgba(124,232,216,0)');
+        ctx.fillStyle = glow;
+        ctx.fillRect(x - 28, cy - 28, 56, 56);
+        ctx.fillStyle = active ? '#A8F0E4' : '#7FBDB8';
+        ctx.beginPath();
+        ctx.moveTo(x, cy - 6);
+        ctx.lineTo(x + 4, cy);
+        ctx.lineTo(x, cy + 6);
+        ctx.lineTo(x - 4, cy);
+        ctx.closePath();
+        ctx.fill();
+        if (active) {
+          const beam = ctx.createLinearGradient(0, cy - 130, 0, cy);
+          beam.addColorStop(0, 'rgba(124,232,216,0)');
+          beam.addColorStop(1, `rgba(124,232,216,${0.1 + pulse * 0.08})`);
+          ctx.fillStyle = beam;
+          ctx.fillRect(x - 10, cy - 130, 20, 130);
+        }
+      }
+
+      // 施工脚手架与进度
+      if (building) {
+        ctx.fillStyle = '#8C6239';
+        ctx.fillRect(x - 16, base - 24, 3, 24);
+        ctx.fillRect(x + 13, base - 24, 3, 24);
+        ctx.fillRect(x - 16, base - 20, 32, 2);
+        ctx.fillRect(x - 16, base - 10, 32, 2);
+        const ratio =
+          vein.buildTotal > 0 ? Math.max(0, Math.min(1, 1 - vein.buildProgress / vein.buildTotal)) : 0;
+        pxRect(ctx, x - 16, base - 40, 32, 4, 'rgba(10,14,20,0.65)');
+        ctx.fillStyle = '#7CE8D8';
+        ctx.fillRect(x - 15, base - 39, Math.round(30 * ratio), 2);
+      }
+    }
+  }
+
+  private drawHabitatHuts(ctx: CanvasRenderingContext2D, world: World, camera: Camera): void {
+    const base = VIEW.groundY;
+    const t = world.elapsed;
+    for (const habitat of world.habitats) {
+      if (!habitat.discovered) continue;
+      const x = this.sx(habitat.x, camera);
+      if (!this.visible(x, 60)) continue;
+      const spec = MOUNTS[habitat.mountType];
+      const tint = habitat.mountType === 'lion' ? '#FF8C42' : habitat.mountType === 'turtle' ? '#7CE8D8' : '#A8E6CF';
+      // 巢穴 / 灵泉
+      pxRect(ctx, x - 14, base - 6, 28, 6, '#3A2A2A');
+      pxRect(ctx, x - 10, base - 9, 20, 4, '#4A3A32');
+      const glow = ctx.createRadialGradient(x, base - 14, 1, x, base - 14, 26);
+      glow.addColorStop(0, habitat.mountType === 'turtle' ? 'rgba(124,232,216,0.2)' : 'rgba(244,211,94,0.18)');
+      glow.addColorStop(1, 'rgba(0,0,0,0)');
+      ctx.fillStyle = glow;
+      ctx.fillRect(x - 28, base - 42, 56, 42);
+      // 灵兽剪影
+      ctx.fillStyle = tint;
+      if (habitat.mountType === 'turtle') {
+        ctx.beginPath();
+        ctx.ellipse(x, base - 12, 9, 5, 0, 0, Math.PI * 2);
+        ctx.fill();
+        pxRect(ctx, x + 7, base - 14, 4, 3, tint);
+      } else if (habitat.mountType === 'lion') {
+        ctx.beginPath();
+        ctx.ellipse(x, base - 13, 10, 5, 0, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.fillStyle = '#B23A2E';
+        ctx.beginPath();
+        ctx.arc(x - 8, base - 16, 5, 0, Math.PI * 2);
+        ctx.fill();
+      } else {
+        pxRect(ctx, x - 7, base - 15, 12, 5, tint);
+        pxRect(ctx, x + 4, base - 19, 3, 5, tint);
+        pxRect(ctx, x - 5, base - 10, 2, 4, '#6E8F7A');
+        pxRect(ctx, x + 3, base - 10, 2, 4, '#6E8F7A');
+      }
+      // 契约未完成：灵髓标记
+      if (!world.player.unlockedMounts.includes(habitat.mountType)) {
+        ctx.fillStyle = `rgba(179,136,255,${0.55 + Math.sin(t * 3) * 0.2})`;
+        ctx.beginPath();
+        ctx.moveTo(x, base - 30);
+        ctx.lineTo(x + 3, base - 26);
+        ctx.lineTo(x, base - 22);
+        ctx.lineTo(x - 3, base - 26);
+        ctx.closePath();
+        ctx.fill();
+      }
+      void spec;
+    }
+
+    // 隐士茅庐
+    for (const hermit of world.hermits) {
+      const x = this.sx(hermit.hutX, camera);
+      if (!this.visible(x, 70)) continue;
+      pxRect(ctx, x - 18, base - 24, 36, 24, '#5C4433');
+      pxRect(ctx, x - 19, base - 25, 38, 3, '#3E2E24');
+      ctx.fillStyle = '#8C6239';
+      ctx.beginPath();
+      ctx.moveTo(x - 24, base - 22);
+      ctx.lineTo(x, base - 38);
+      ctx.lineTo(x + 24, base - 22);
+      ctx.closePath();
+      ctx.fill();
+      pxRect(ctx, x - 24, base - 23, 48, 2, '#C79352');
+      pxRect(ctx, x - 5, base - 18, 10, 18, '#2B211B');
+      pxRect(ctx, x - 3, base - 16, 6, 8, '#0F0C0A');
+      // 炊烟
+      for (let i = 0; i < 3; i++) {
+        ctx.fillStyle = `rgba(200,190,180,${0.12 + Math.sin(t * 1.4 + i) * 0.05})`;
+        ctx.fillRect(x + 4 + i * 3, base - 42 - i * 6 + Math.sin(t + i) * 2, 3, 3);
+      }
+      const info = HERMIT.kinds[hermit.kind];
+      if (hermit.state === 'hut') {
+        // 茅庐前打坐隐士
+        pxRect(ctx, x - 2, base - 32, 5, 8, hermit.kind === 'array_master' ? '#6FA8A3' : '#C08B4A');
+        pxRect(ctx, x - 3, base - 35, 7, 4, '#E8D8C0');
+        pxRect(ctx, x - 3, base - 28, 12, 1, '#8C6239');
+        ctx.fillStyle = 'rgba(233,196,106,0.4)';
+        ctx.fillRect(x - 6, base - 24, 14, 1);
+        void info;
+      } else if (hermit.state === 'captured') {
+        ctx.fillStyle = `rgba(122,59,143,${0.25 + Math.sin(t * 4) * 0.12})`;
+        ctx.fillRect(x - 24, base - 40, 48, 38);
+      }
+    }
+  }
+
+  private drawSiegeUnits(ctx: CanvasRenderingContext2D, world: World, camera: Camera): void {
+    const base = VIEW.groundY;
+    for (const unit of world.siegeUnits) {
+      if (unit.state === 'destroyed') continue;
+      const x = this.sx(unit.x, camera);
+      if (!this.visible(x, 50)) continue;
+      const t = world.elapsed;
+      const dir = unit.side;
+      // 车轮
+      ctx.fillStyle = '#3E2E24';
+      ctx.beginPath();
+      ctx.arc(x - 12, base - 5, 5, 0, Math.PI * 2);
+      ctx.arc(x + 12, base - 5, 5, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = '#8C6239';
+      ctx.fillRect(x - 13, base - 6, 2, 2);
+      ctx.fillRect(x + 11, base - 6, 2, 2);
+      // 车身
+      pxRect(ctx, x - 18, base - 20, 36, 12, '#6B4A32');
+      pxRect(ctx, x - 18, base - 21, 36, 3, '#A87B4C');
+      pxRect(ctx, x - 14, base - 24, 10, 5, '#4A3324');
+      // 弩臂
+      ctx.save();
+      ctx.translate(x, base - 24);
+      ctx.rotate(dir * -0.18 + (unit.state === 'firing' ? dir * -0.12 : 0));
+      pxRect(ctx, -16, -2, 32, 3, '#D9A441');
+      pxRect(ctx, 8, -5, 10, 3, '#F4D35E');
+      ctx.restore();
+      // 已上弦重箭
+      if (unit.fireCooldown > 0.5) {
+        pxRect(ctx, x + dir * 10, base - 30, dir * 14, 2, '#E9C46A');
+        pxRect(ctx, x + dir * 24, base - 31, dir * 4, 4, '#FFF6C4');
+      } else {
+        const flash = 0.5 + Math.sin(t * 18) * 0.3;
+        ctx.fillStyle = `rgba(255,215,90,${flash})`;
+        ctx.fillRect(x + dir * 20, base - 32, dir * 8, 3);
+      }
+      // 侧旗
+      pxRect(ctx, x - 20, base - 36, 2, 16, '#3E2E24');
+      ctx.fillStyle = unit.side < 0 ? '#5FA8A3' : '#E9C46A';
+      ctx.fillRect(x - 18, base - 35, 10, 5);
+      // 阵修推车
+      for (let i = 0; i < Math.min(2, unit.crew); i++) {
+        const dx = -dir * (30 + i * 8);
+        pxRect(ctx, x + dx - 2, base - 18, 4, 12, '#D9822B');
+        pxRect(ctx, x + dx - 2, base - 20, 4, 3, '#E8D8C0');
+      }
+      if (unit.state === 'pushing' && Math.random() < 0.3) {
+        ctx.fillStyle = 'rgba(169,141,107,0.35)';
+        ctx.fillRect(x - dir * 20, base - 4, 4, 2);
+      }
+    }
+  }
+
+  private drawPills(ctx: CanvasRenderingContext2D, world: World, camera: Camera): void {
+    const base = VIEW.groundY;
+    for (const pill of world.pills) {
+      const x = this.sx(pill.x, camera);
+      if (!this.visible(x, 20)) continue;
+      const y = pill.settled ? base - 5 : pill.y;
+      const bob = Math.sin(world.elapsed * 3 + pill.id) * 1.5;
+      const glow = ctx.createRadialGradient(x, y - 2, 0, x, y - 2, 12);
+      glow.addColorStop(0, 'rgba(255,184,107,0.5)');
+      glow.addColorStop(1, 'rgba(255,184,107,0)');
+      ctx.fillStyle = glow;
+      ctx.fillRect(x - 12, y - 14, 24, 24);
+      ctx.fillStyle = '#FFB86B';
+      ctx.beginPath();
+      ctx.arc(x, y - 2 + bob, 3, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = '#FFF0D0';
+      ctx.fillRect(x - 1, y - 4 + bob, 2, 1);
+    }
+  }
+
+  private drawMarrowDrops(ctx: CanvasRenderingContext2D, world: World, camera: Camera): void {
+    for (const drop of world.marrowDrops) {
+      if (drop.claimedBy !== null) continue;
+      const x = this.sx(drop.x, camera);
+      if (!this.visible(x, 20)) continue;
+      const pulse = 0.6 + Math.sin(world.elapsed * 4 + drop.id) * 0.25;
+      const glow = ctx.createRadialGradient(x, drop.y, 0, x, drop.y, 18);
+      glow.addColorStop(0, `rgba(179,136,255,${pulse * 0.45})`);
+      glow.addColorStop(1, 'rgba(179,136,255,0)');
+      ctx.fillStyle = glow;
+      ctx.fillRect(x - 18, drop.y - 18, 36, 36);
+      ctx.fillStyle = '#B388FF';
+      ctx.beginPath();
+      ctx.moveTo(x, drop.y - 6);
+      ctx.lineTo(x + 4, drop.y);
+      ctx.lineTo(x, drop.y + 6);
+      ctx.lineTo(x - 4, drop.y);
+      ctx.closePath();
+      ctx.fill();
+      ctx.fillStyle = '#EDE0FF';
+      ctx.fillRect(x - 1, drop.y - 3, 2, 2);
+    }
+  }
+
+  private drawHermits(ctx: CanvasRenderingContext2D, world: World, camera: Camera): void {
+    const base = VIEW.groundY;
+    for (const hermit of world.hermits) {
+      if (hermit.state !== 'riding' && hermit.state !== 'wandering') continue;
+      const x = this.sx(hermit.x, camera);
+      if (!this.visible(x, 40)) continue;
+      const y = hermit.state === 'riding' ? hermit.y : base - 2;
+      const bob = Math.sin(world.elapsed * 3 + hermit.anim) * 1;
+      const robe = hermit.kind === 'array_master' ? '#5FA8A3' : '#C08B4A';
+      pxRect(ctx, x - 4, y - 18 + bob, 9, 14, robe);
+      pxRect(ctx, x - 4, y - 18 + bob, 9, 2, lighten(robe, 0.2));
+      pxRect(ctx, x - 3, y - 23 + bob, 7, 6, '#E8D8C0');
+      pxRect(ctx, x - 4, y - 24 + bob, 9, 3, '#D8D2C4');
+      // 长须 / 拂尘
+      pxRect(ctx, x - 1, y - 18 + bob, 1, 4, '#F2EEE6');
+      pxRect(ctx, x + 6, y - 16 + bob, 1, 12, '#8C6239');
+      ctx.fillStyle = 'rgba(233,196,106,0.5)';
+      ctx.fillRect(x + 6, y - 17 + bob, 3, 2);
+      if (hermit.state === 'riding') {
+        ctx.fillStyle = 'rgba(244,211,94,0.28)';
+        ctx.fillRect(x - 6, y - 2, 14, 2);
+      }
+    }
+  }
+
+  // ────────────────────────────── 建筑 ──────────────────────────────
   private drawStructures(ctx: CanvasRenderingContext2D, world: World, camera: Camera): void {
     const base = VIEW.groundY;
     for (const s of world.structures) {
@@ -482,6 +805,15 @@ export class PixelRenderer {
           break;
         case 'cliff':
           this.drawCliff(ctx, x, base, s, world);
+          break;
+        case 'vault':
+          this.drawVault(ctx, x, base, s, world);
+          break;
+        case 'stable':
+          this.drawStable(ctx, x, base, s, world);
+          break;
+        case 'workshop':
+          this.drawWorkshop(ctx, x, base, s, world);
           break;
         default:
           break;
@@ -570,6 +902,24 @@ export class PixelRenderer {
       }
       case 'tower':
         drew = this.drawSprite(ctx, 'bld_tower', Math.min(3, s.level), x, base);
+        if (drew && s.variant === 'thunder') {
+          const t = world.elapsed;
+          pxRect(ctx, x - 1, base - 68, 2, 12, '#9EC9E8');
+          ctx.strokeStyle = `rgba(158,201,232,${0.5 + Math.sin(t * 8) * 0.3})`;
+          ctx.lineWidth = 1;
+          ctx.beginPath();
+          ctx.moveTo(x, base - 68);
+          ctx.lineTo(x - 4, base - 74);
+          ctx.lineTo(x + 3, base - 78);
+          ctx.stroke();
+          if (Math.floor(t * 6) % 5 === 0) {
+            ctx.fillStyle = `rgba(207,232,255,${0.25 + Math.abs(Math.sin(t * 12)) * 0.25})`;
+            ctx.fillRect(x - 10, base - 80, 20, 18);
+          }
+          ctx.fillStyle = '#7CE8D8';
+          ctx.fillRect(x - 5, base - 28, 2, 2);
+          ctx.fillRect(x + 3, base - 31, 2, 2);
+        }
         break;
       case 'farm':
         drew = this.drawSprite(
@@ -579,6 +929,23 @@ export class PixelRenderer {
           x,
           base,
         );
+        if (drew && s.variant === 'cauldron') {
+          const t = world.elapsed;
+          const glow = ctx.createRadialGradient(x, base - 22, 2, x, base - 22, 26);
+          glow.addColorStop(0, `rgba(255,184,107,${0.25 + Math.sin(t * 3) * 0.08})`);
+          glow.addColorStop(1, 'rgba(255,184,107,0)');
+          ctx.fillStyle = glow;
+          ctx.fillRect(x - 26, base - 48, 52, 46);
+          ctx.fillStyle = '#3E2E24';
+          ctx.beginPath();
+          ctx.ellipse(x, base - 18, 11, 7, 0, 0, Math.PI * 2);
+          ctx.fill();
+          pxRect(ctx, x - 9, base - 24, 18, 4, '#5C4433');
+          pxRect(ctx, x - 12, base - 20, 3, 6, '#2B211B');
+          pxRect(ctx, x + 9, base - 20, 3, 6, '#2B211B');
+          ctx.fillStyle = `rgba(255,140,66,${0.5 + Math.sin(t * 9) * 0.25})`;
+          ctx.fillRect(x - 5, base - 26, 10, 2);
+        }
         break;
       case 'shop': {
         if (s.variant === 'danlu') {
@@ -637,6 +1004,25 @@ export class PixelRenderer {
         break;
       case 'chest':
         drew = this.drawSprite(ctx, 'prop_chest', s.active ? 1 : 0, x, base);
+        if (drew && s.variant === 'marrow') {
+          const t = world.elapsed;
+          const pulse = 0.45 + Math.sin(t * 3) * 0.2;
+          const glow = ctx.createRadialGradient(x, base - 20, 1, x, base - 20, 24);
+          glow.addColorStop(0, `rgba(179,136,255,${pulse * 0.5})`);
+          glow.addColorStop(1, 'rgba(179,136,255,0)');
+          ctx.fillStyle = glow;
+          ctx.fillRect(x - 24, base - 44, 48, 44);
+          if (!s.active) {
+            ctx.fillStyle = '#B388FF';
+            ctx.beginPath();
+            ctx.moveTo(x, base - 26);
+            ctx.lineTo(x + 3, base - 22);
+            ctx.lineTo(x, base - 18);
+            ctx.lineTo(x - 3, base - 22);
+            ctx.closePath();
+            ctx.fill();
+          }
+        }
         break;
       case 'portal': {
         const open = world.time.phase === 'night';
@@ -1359,6 +1745,125 @@ export class PixelRenderer {
     }
   }
 
+  private drawVault(
+    ctx: CanvasRenderingContext2D,
+    x: number,
+    base: number,
+    s: Structure,
+    world: World,
+  ): void {
+    const t = world.elapsed;
+    // 石基与玉顶
+    pxRect(ctx, x - 17, base - 30, 34, 30, '#4A4E57');
+    pxRect(ctx, x - 19, base - 32, 38, 4, '#6C757D');
+    pxRect(ctx, x - 14, base - 22, 28, 14, '#2F3B3A');
+    this.roof(ctx, x, base - 40, 30, 10, '#3E6B7A', '#C9A227');
+    pxRect(ctx, x - 2, base - 36, 4, 4, '#C9A227');
+    // 朱门与灵髓徽记
+    pxRect(ctx, x - 6, base - 20, 12, 20, '#5C2E3A');
+    pxRect(ctx, x - 6, base - 20, 12, 2, '#C9A227');
+    const hasMarrow = world.vault.marrow > 0;
+    const pulse = 0.45 + Math.sin(t * 2.6) * 0.18;
+    if (hasMarrow) {
+      const glow = ctx.createRadialGradient(x, base - 14, 1, x, base - 14, 22);
+      glow.addColorStop(0, `rgba(179,136,255,${pulse * 0.5})`);
+      glow.addColorStop(1, 'rgba(179,136,255,0)');
+      ctx.fillStyle = glow;
+      ctx.fillRect(x - 22, base - 38, 44, 38);
+    }
+    ctx.fillStyle = hasMarrow ? '#B388FF' : '#6B5B7A';
+    ctx.beginPath();
+    ctx.moveTo(x, base - 18);
+    ctx.lineTo(x + 3, base - 14);
+    ctx.lineTo(x, base - 10);
+    ctx.lineTo(x - 3, base - 14);
+    ctx.closePath();
+    ctx.fill();
+    // 两侧灯笼
+    pxRect(ctx, x - 21, base - 24, 2, 14, '#3E2E24');
+    pxRect(ctx, x + 19, base - 24, 2, 14, '#3E2E24');
+    ctx.fillStyle = `rgba(255,200,120,${0.5 + Math.sin(t * 3) * 0.15})`;
+    ctx.fillRect(x - 24, base - 26, 8, 5);
+    ctx.fillRect(x + 16, base - 26, 8, 5);
+    if (!s.active) {
+      ctx.fillStyle = 'rgba(14,18,24,0.45)';
+      ctx.fillRect(x - 22, base - 42, 44, 42);
+    }
+    void s;
+  }
+
+  private drawStable(ctx: CanvasRenderingContext2D, x: number, base: number, s: Structure, world: World): void {
+    const t = world.elapsed;
+    // 灵兽栏：低矮围栏与挂牌，避免遮挡掌门与相邻工坊
+    for (let i = -2; i <= 2; i++) {
+      pxRect(ctx, x + i * 11 - 1, base - 13, 2, 13, '#6B4A32');
+    }
+    pxRect(ctx, x - 23, base - 11, 46, 2, '#A87B4C');
+    pxRect(ctx, x - 23, base - 6, 46, 2, '#8C6239');
+    // 左侧草料槽
+    pxRect(ctx, x - 25, base - 5, 10, 4, '#4A3324');
+    pxRect(ctx, x - 23, base - 6, 6, 2, '#A8C686');
+    // 右侧木牌，绘当前坐骑灵纹
+    pxRect(ctx, x + 18, base - 30, 2, 18, '#3E2E24');
+    pxRect(ctx, x + 12, base - 31, 16, 10, '#E6D8BC');
+    pxRect(ctx, x + 12, base - 31, 16, 2, '#C9A227');
+    const spec = mountSpec(world.player.mountType);
+    const tint = spec.id === 'lion' ? '#C9562F' : spec.id === 'turtle' ? '#4E8F8A' : '#5FA8A3';
+    ctx.fillStyle = tint;
+    if (spec.id === 'turtle') {
+      ctx.beginPath();
+      ctx.ellipse(x + 20, base - 24, 5, 3, 0, 0, Math.PI * 2);
+      ctx.fill();
+    } else {
+      pxRect(ctx, x + 15, base - 24, 8, 3, tint);
+      pxRect(ctx, x + 21, base - 27, 2, 4, tint);
+      pxRect(ctx, x + 15, base - 28, 3, 2, tint);
+    }
+    // 灵光 / 草屑
+    if (!s.active) {
+      ctx.fillStyle = 'rgba(14,18,24,0.35)';
+      ctx.fillRect(x - 26, base - 14, 52, 14);
+    } else if (Math.floor(t * 2) % 5 === 0) {
+      ctx.fillStyle = 'rgba(168,230,207,0.35)';
+      ctx.fillRect(x - 8 + Math.random() * 16, base - 16, 2, 2);
+    }
+  }
+
+  private drawWorkshop(ctx: CanvasRenderingContext2D, x: number, base: number, s: Structure, world: World): void {
+    const t = world.elapsed;
+    pxRect(ctx, x - 20, base - 24, 40, 24, '#5C4433');
+    this.roof(ctx, x, base - 36, 36, 10, '#3B4A5A', '#8C6239');
+    pxRect(ctx, x - 15, base - 18, 30, 3, '#A87B4C');
+    // 齿轮 / 弩机
+    ctx.fillStyle = '#9CA3AF';
+    ctx.beginPath();
+    ctx.arc(x - 6, base - 10, 5, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = '#4A4E57';
+    ctx.beginPath();
+    ctx.arc(x - 6, base - 10, 2, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.save();
+    ctx.translate(x + 8, base - 12);
+    ctx.rotate(Math.sin(t * 1.2) * 0.05);
+    pxRect(ctx, -8, -2, 18, 3, '#D9A441');
+    pxRect(ctx, 6, -4, 6, 3, '#F4D35E');
+    ctx.restore();
+    // 木料与铁砧
+    pxRect(ctx, x - 18, base - 5, 14, 4, '#8C6239');
+    pxRect(ctx, x + 6, base - 6, 4, 6, '#3E2E24');
+    pxRect(ctx, x + 4, base - 8, 8, 2, '#6C757D');
+    if (s.active) {
+      ctx.fillStyle = `rgba(244,211,94,${0.25 + Math.sin(t * 2) * 0.08})`;
+      ctx.fillRect(x - 18, base - 30, 36, 2);
+    } else {
+      ctx.fillStyle = 'rgba(14,18,24,0.5)';
+      ctx.fillRect(x - 24, base - 38, 48, 38);
+      ctx.fillStyle = 'rgba(200,200,200,0.4)';
+      ctx.fillRect(x - 6, base - 26, 12, 2);
+    }
+  }
+
   private drawPortal(
     ctx: CanvasRenderingContext2D,
     x: number,
@@ -1658,12 +2163,18 @@ export class PixelRenderer {
     const p = world.player;
     const base = VIEW.groundY;
     const x = this.sx(p.x, camera);
-    if (!this.visible(x, 50)) return;
+    if (!this.visible(x, 60)) return;
     if (p.invuln > 0 && Math.floor(world.elapsed * 20) % 2 === 0) return;
 
     const moving = p.mount === 'walk' || p.mount === 'run';
     const cycle = Math.sin(world.elapsed * (p.mount === 'run' ? 16 : 9));
     const bob = moving ? Math.abs(cycle) * 1.5 : 0;
+
+    // 座骑阴影
+    ctx.fillStyle = 'rgba(8,12,20,0.25)';
+    ctx.beginPath();
+    ctx.ellipse(x, base - 1, p.mountType === 'turtle' ? 20 : 17, 4, 0, 0, Math.PI * 2);
+    ctx.fill();
 
     // 疾驰残影
     if (p.mount === 'run') {
@@ -1673,7 +2184,6 @@ export class PixelRenderer {
       }
     }
 
-    // 精灵表渲染：坐骑 + 掌门
     const mountAnim =
       p.mount === 'run'
         ? 'run'
@@ -1684,13 +2194,39 @@ export class PixelRenderer {
             : p.mount === 'tired'
               ? 'tired'
               : 'idle';
-    const horseFrame = this.animFrame(
-      'spr_mount_horse',
-      mountAnim,
-      world.elapsed + p.anim * 0.1,
-      p.mount === 'run' ? 14 : 8,
-    );
-    const drewHorse = this.drawSprite(ctx, 'spr_mount_horse', horseFrame, x, base, p.facing < 0);
+    let riderBase = base - 14;
+
+    if (p.mountType === 'deer') {
+      const horseFrame = this.animFrame(
+        'spr_mount_horse',
+        mountAnim,
+        world.elapsed + p.anim * 0.1,
+        p.mount === 'run' ? 14 : 8,
+      );
+      const drewHorse = this.drawSprite(ctx, 'spr_mount_horse', horseFrame, x, base, p.facing < 0);
+      if (drewHorse) {
+        // 青风灵鹿的鹿角与灵光
+        const ax = x + p.facing * 8;
+        pxLine(ctx, ax, base - 24, ax + p.facing * 4, base - 30, '#A8E6CF', 1);
+        pxLine(ctx, ax + p.facing * 2, base - 27, ax - p.facing * 1, base - 30, '#A8E6CF', 1);
+        pxLine(ctx, ax + p.facing * 4, base - 30, ax + p.facing * 6, base - 33, '#C8F7E6', 1);
+        if (Math.floor(world.elapsed * 4) % 3 === 0) {
+          ctx.fillStyle = 'rgba(168,230,207,0.35)';
+          ctx.fillRect(x - 10 + Math.random() * 20, base - 8, 2, 2);
+        }
+      } else {
+        this.drawDeerMount(ctx, world, x, base, bob, p.facing);
+      }
+      riderBase = base - 13;
+    } else if (p.mountType === 'lion') {
+      this.drawLionMount(ctx, world, x, base, bob, p.facing);
+      riderBase = base - 19;
+    } else {
+      this.drawTurtleMount(ctx, world, x, base, bob, p.facing);
+      riderBase = base - 14;
+    }
+
+    // 掌门骑乘
     const riderAnim = p.mount === 'idle' || p.mount === 'graze' ? 'idle' : 'ride';
     const riderFrame = this.animFrame(
       'spr_sovereign_yang',
@@ -1698,47 +2234,170 @@ export class PixelRenderer {
       world.elapsed + p.anim * 0.1,
       p.mount === 'run' ? 12 : 6,
     );
-    const riderBase = base - (drewHorse ? 13 : 14);
     const drewRider = this.drawSprite(ctx, 'spr_sovereign_yang', riderFrame, x, riderBase, p.facing < 0);
-    if (drewHorse || drewRider) {
-      this.drawPlayerAura(ctx, world, x, base, riderBase);
-      return;
-    }
+    if (!drewRider) this.drawRiderFallback(ctx, world, x, riderBase);
 
-    // 坐骑
+    this.drawCrownOnPlayer(ctx, p, x, riderBase);
+    this.drawPlayerAura(ctx, world, x, base, riderBase);
+  }
+
+  private drawDeerMount(
+    ctx: CanvasRenderingContext2D,
+    world: World,
+    x: number,
+    base: number,
+    bob: number,
+    facing: -1 | 1,
+  ): void {
     const mountY = base - 14 - bob;
     ctx.fillStyle = '#4E8F8A';
     ctx.beginPath();
-    ctx.ellipse(x - p.facing * 2, mountY, 14, 7, 0, 0, Math.PI * 2);
+    ctx.ellipse(x - facing * 2, mountY, 14, 7, 0, 0, Math.PI * 2);
     ctx.fill();
-    // 四肢
     ctx.fillStyle = '#3F7A76';
-    const legPhase = moving ? Math.sin(world.elapsed * 14) * 3 : 0;
+    const legPhase = Math.sin(world.elapsed * 14) * 3;
     for (const off of [-7, -2, 4, 9]) {
       ctx.fillRect(x + off, mountY + 4, 2, 8 + legPhase * (off % 2 === 0 ? 1 : -1));
     }
-    // 颈与头
-    pxRect(ctx, x + p.facing * 11, mountY - 7, 4, 9, '#4E8F8A');
-    pxRect(ctx, x + p.facing * 13, mountY - 10, 6, 4, '#5FA8A3');
-    pxRect(ctx, x + p.facing * 15, mountY - 12, 2, 2, '#A8E6CF');
-    // 鬃毛与尾
-    pxRect(ctx, x - p.facing * 15, mountY - 2, 3, 6, '#A8E6CF');
-    pxRect(ctx, x + p.facing * 13, mountY - 9, 2, 3, '#A8E6CF');
+    pxRect(ctx, x + facing * 11, mountY - 7, 4, 9, '#4E8F8A');
+    pxRect(ctx, x + facing * 13, mountY - 10, 6, 4, '#5FA8A3');
+    pxRect(ctx, x + facing * 15, mountY - 12, 2, 2, '#A8E6CF');
+    pxRect(ctx, x - facing * 15, mountY - 2, 3, 6, '#A8E6CF');
+    // 鹿角
+    pxLine(ctx, x + facing * 13, mountY - 10, x + facing * 16, mountY - 17, '#C8F7E6', 1);
+    pxLine(ctx, x + facing * 15, mountY - 14, x + facing * 12, mountY - 16, '#C8F7E6', 1);
+  }
 
-    // 掌门本体
-    const riderY = mountY - 20;
+  private drawLionMount(
+    ctx: CanvasRenderingContext2D,
+    world: World,
+    x: number,
+    base: number,
+    bob: number,
+    facing: -1 | 1,
+  ): void {
+    const mountY = base - 12 - bob;
+    const run = world.player.mount === 'run';
+    // 火焰灵气
+    if (run) {
+      for (let i = 0; i < 3; i++) {
+        ctx.fillStyle = `rgba(255,140,66,${0.28 - i * 0.07})`;
+        ctx.fillRect(x - facing * (18 + i * 7), mountY - 6 - i * 3 + Math.sin(world.elapsed * 12 + i) * 2, 5, 3);
+      }
+    }
+    // 身躯
+    ctx.fillStyle = '#C9562F';
+    ctx.beginPath();
+    ctx.ellipse(x - facing * 3, mountY + 1, 17, 7, 0, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = '#E07A45';
+    ctx.beginPath();
+    ctx.ellipse(x - facing * 3, mountY - 1, 15, 5, 0, 0, Math.PI * 2);
+    ctx.fill();
+    // 四肢
+    ctx.fillStyle = '#A94A2E';
+    const legPhase = Math.sin(world.elapsed * 15) * 3;
+    for (const off of [-10, -4, 5, 11]) {
+      ctx.fillRect(x + off, mountY + 5, 2, 7 + legPhase * (off % 2 === 0 ? 1 : -1));
+    }
+    // 鬃毛（锯齿）与头
+    ctx.fillStyle = '#7A2418';
+    for (let i = 0; i < 10; i++) {
+      const a = (Math.PI * 2 * i) / 10;
+      const cx = x + facing * 11;
+      const cy = mountY - 8;
+      ctx.beginPath();
+      ctx.moveTo(cx + Math.cos(a - 0.18) * 5, cy + Math.sin(a - 0.18) * 5);
+      ctx.lineTo(cx + Math.cos(a) * 9, cy + Math.sin(a) * 9);
+      ctx.lineTo(cx + Math.cos(a + 0.18) * 5, cy + Math.sin(a + 0.18) * 5);
+      ctx.closePath();
+      ctx.fill();
+    }
+    ctx.fillStyle = '#8C2B1E';
+    ctx.beginPath();
+    ctx.arc(x + facing * 11, mountY - 8, 6, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = '#F2A65A';
+    ctx.beginPath();
+    ctx.ellipse(x + facing * 14, mountY - 8, 4.5, 3.5, 0, 0, Math.PI * 2);
+    ctx.fill();
+    pxRect(ctx, x + facing * 17, mountY - 8, 3, 2, '#FFD9A8');
+    pxRect(ctx, x + facing * 12, mountY - 12, 2, 2, '#F2A65A');
+    // 尾
+    ctx.strokeStyle = '#FF8C42';
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.moveTo(x - facing * 18, mountY - 1);
+    ctx.quadraticCurveTo(x - facing * 26, mountY - 9, x - facing * 22, mountY - 14);
+    ctx.stroke();
+    // 眼
+    ctx.fillStyle = '#FFE9A8';
+    ctx.fillRect(x + facing * 15, mountY - 10, 1, 1);
+  }
+
+  private drawTurtleMount(
+    ctx: CanvasRenderingContext2D,
+    world: World,
+    x: number,
+    base: number,
+    bob: number,
+    facing: -1 | 1,
+  ): void {
+    const mountY = base - 10 - bob;
+    // 玄水波纹
+    if (world.player.mount === 'run') {
+      ctx.strokeStyle = 'rgba(124,232,216,0.35)';
+      ctx.lineWidth = 1;
+      ctx.beginPath();
+      ctx.ellipse(x, base - 2, 22 + Math.sin(world.elapsed * 6) * 2, 4, 0, 0, Math.PI * 2);
+      ctx.stroke();
+    }
+    // 四肢
+    ctx.fillStyle = '#3E6B7A';
+    const legPhase = Math.sin(world.elapsed * 9) * 2;
+    for (const off of [-11, 7]) {
+      ctx.fillRect(x + off, mountY + 4, 4, 6 + legPhase);
+    }
+    // 龟甲
+    ctx.fillStyle = '#2F5A66';
+    ctx.beginPath();
+    ctx.ellipse(x, mountY, 16, 9, 0, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.strokeStyle = '#7CE8D8';
+    ctx.lineWidth = 1;
+    ctx.beginPath();
+    ctx.ellipse(x, mountY, 16, 9, 0, 0, Math.PI * 2);
+    ctx.stroke();
+    ctx.beginPath();
+    ctx.moveTo(x - 10, mountY - 4);
+    ctx.lineTo(x, mountY + 5);
+    ctx.lineTo(x + 10, mountY - 4);
+    ctx.stroke();
+    ctx.beginPath();
+    ctx.arc(x, mountY, 6, 0, Math.PI * 2);
+    ctx.stroke();
+    // 头与尾
+    pxRect(ctx, x + facing * 15, mountY - 4, 6, 5, '#4E8F8A');
+    ctx.fillStyle = '#A8E6CF';
+    ctx.fillRect(x + facing * 18, mountY - 4, 1, 1);
+    pxRect(ctx, x - facing * 18, mountY + 1, 4, 2, '#3E6B7A');
+  }
+
+  private drawRiderFallback(ctx: CanvasRenderingContext2D, world: World, x: number, riderBase: number): void {
+    const p = world.player;
+    const riderY = riderBase - 20;
     pxRect(ctx, x - 4, riderY + 2, 9, 12, '#F4D35E');
     pxRect(ctx, x - 4, riderY + 2, 9, 2, '#FFE9A8');
     pxRect(ctx, x - 3, riderY - 2, 7, 7, '#E8C89A');
     pxRect(ctx, x - 4, riderY - 3, 9, 3, '#2B2B33');
-    // 道袍飘带
     ctx.fillStyle = 'rgba(244,211,94,0.7)';
     const trail = Math.sin(world.elapsed * 6) * 2;
     ctx.fillRect(x - p.facing * 6, riderY + 6 + trail, 4, 2);
+  }
 
-    // 护道金印
+  private drawCrownOnPlayer(ctx: CanvasRenderingContext2D, p: Player, x: number, riderBase: number): void {
     if (p.crown) {
-      const crownY = riderY - 8;
+      const crownY = riderBase - 26;
       ctx.fillStyle = 'rgba(255,215,0,0.18)';
       ctx.beginPath();
       ctx.arc(x, crownY + 1, 6, 0, Math.PI * 2);
@@ -1753,25 +2412,8 @@ export class PixelRenderer {
     } else {
       ctx.strokeStyle = 'rgba(200,80,80,0.55)';
       ctx.beginPath();
-      ctx.arc(x, riderY - 4, 7, 0, Math.PI * 2);
+      ctx.arc(x, riderBase - 22, 7, 0, Math.PI * 2);
       ctx.stroke();
-    }
-
-    // 灵丹药力
-    if (p.elixirTimer > 0) {
-      ctx.strokeStyle = 'rgba(124,232,216,0.6)';
-      ctx.beginPath();
-      ctx.ellipse(x, base - 2, 18, 5 + Math.sin(world.elapsed * 4), 0, 0, Math.PI * 2);
-      ctx.stroke();
-    }
-
-    // 储物袋
-    if (world.bag > 0) {
-      const pips = Math.min(5, Math.ceil(world.bag / 4));
-      for (let i = 0; i < pips; i++) {
-        ctx.fillStyle = '#F4D35E';
-        ctx.fillRect(x - 8 + i * 2, riderY + 14, 1, 1);
-      }
     }
   }
 
@@ -1783,6 +2425,26 @@ export class PixelRenderer {
     riderBase: number,
   ): void {
     const p = world.player;
+    if (p.shieldHp > 0 && p.shieldTimer > 0) {
+      ctx.strokeStyle = `rgba(124,232,216,${0.5 + Math.sin(world.elapsed * 6) * 0.25})`;
+      ctx.lineWidth = 1.5;
+      ctx.beginPath();
+      ctx.ellipse(x, riderBase - 12, 20, 24, 0, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.fillStyle = 'rgba(124,232,216,0.08)';
+      ctx.fill();
+    }
+    if (p.skillTimer > 0) {
+      const color = p.mountType === 'lion' ? '#FF8C42' : p.mountType === 'turtle' ? '#7CE8D8' : '#A8E6CF';
+      ctx.strokeStyle = `rgba(168,230,207,0.35)`;
+      ctx.strokeStyle = color;
+      ctx.globalAlpha = 0.35;
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.ellipse(x, base - 2, 22 + Math.sin(world.elapsed * 10) * 3, 5, 0, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.globalAlpha = 1;
+    }
     if (!p.crown) {
       ctx.strokeStyle = `rgba(220,80,80,${0.5 + Math.sin(world.elapsed * 6) * 0.2})`;
       ctx.lineWidth = 1;
@@ -1972,7 +2634,7 @@ export class PixelRenderer {
     for (const e of world.enemies) {
       if (e.gone && e.stateTime > 0.6) continue;
       const x = this.sx(e.x, camera);
-      if (!this.visible(x, 50)) continue;
+      if (!this.visible(x, 70)) continue;
       this.drawEnemy(ctx, e, x, base, world);
     }
   }
@@ -2061,6 +2723,92 @@ export class PixelRenderer {
       ctx.fillRect(x + 2, y - 3, 2, 2);
       ctx.fillStyle = '#8C2B4A';
       ctx.fillRect(x - 1, y + 3, 2, 3);
+    } else if (e.type === 'breeder') {
+      // 噬灵魔母：庞大母体与产卵囊
+      const bob = Math.sin(t * 2.6 + e.id) * 1.5;
+      const y = base - bob;
+      ctx.fillStyle = 'rgba(10,6,14,0.32)';
+      ctx.beginPath();
+      ctx.ellipse(x, base - 2, 17, 4, 0, 0, Math.PI * 2);
+      ctx.fill();
+      // 触须
+      for (let i = 0; i < 5; i++) {
+        const dx = -14 + i * 7;
+        const sway = Math.sin(t * 4 + i + e.id) * 3;
+        pxLine(ctx, x + dx, y - 6, x + dx + sway, base - 2, '#3C1642', 2);
+      }
+      // 母体
+      ctx.fillStyle = '#4A1230';
+      ctx.beginPath();
+      ctx.ellipse(x, y - 15, 16, 13, 0, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = '#6B1D3B';
+      ctx.beginPath();
+      ctx.ellipse(x, y - 18, 11, 8, 0, 0, Math.PI * 2);
+      ctx.fill();
+      // 产卵囊
+      const pulse = 0.5 + Math.sin(t * 3 + e.id) * 0.3;
+      for (const side of [-1, 1]) {
+        ctx.fillStyle = `rgba(179,136,255,${pulse * 0.5})`;
+        ctx.beginPath();
+        ctx.arc(x + side * 10, y - 10, 4, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.fillStyle = '#8B3FA8';
+        ctx.fillRect(x + side * 10 - 1, y - 12, 2, 4);
+      }
+      // 四眼
+      ctx.fillStyle = '#FF2A4B';
+      ctx.fillRect(x - 6, y - 22, 2, 2);
+      ctx.fillRect(x - 2, y - 24, 2, 2);
+      ctx.fillRect(x + 2, y - 24, 2, 2);
+      ctx.fillRect(x + 6, y - 22, 2, 2);
+      // 巨口
+      ctx.fillStyle = '#2B1438';
+      ctx.fillRect(x - 5, y - 14, 10, 3);
+      ctx.fillStyle = '#E63946';
+      ctx.fillRect(x - 4, y - 14, 8, 1);
+      if (e.state === 'attack') {
+        ctx.fillStyle = 'rgba(230,57,70,0.5)';
+        ctx.fillRect(x - 20, y - 24, 40, 3);
+      }
+    } else if (e.type === 'crusher') {
+      // 镇狱魔将：玄魔甲与冲击前摇
+      const bob = Math.abs(Math.sin(t * 9 + e.id)) * 1.2;
+      const y = base - bob;
+      ctx.fillStyle = 'rgba(10,6,14,0.3)';
+      ctx.beginPath();
+      ctx.ellipse(x, base - 1, 10, 3, 0, 0, Math.PI * 2);
+      ctx.fill();
+      // 腿甲
+      const step = e.state === 'charge' ? Math.sin(t * 20) * 3 : Math.sin(t * 10) * 1.5;
+      pxRect(ctx, x - 7, y - 10, 5, 10 + step, '#2E2333');
+      pxRect(ctx, x + 2, y - 10, 5, 10 - step, '#2E2333');
+      // 躯干玄甲
+      pxRect(ctx, x - 9, y - 26, 18, 17, '#3A2F45');
+      pxRect(ctx, x - 9, y - 26, 18, 3, '#5A4A66');
+      pxRect(ctx, x - 4, y - 22, 8, 8, '#241C2C');
+      // 护肩
+      pxRect(ctx, x - 13, y - 26, 5, 7, '#6C5A78');
+      pxRect(ctx, x + 8, y - 26, 5, 7, '#6C5A78');
+      // 头盔与双角
+      pxRect(ctx, x - 6, y - 35, 12, 10, '#4A3B57');
+      pxRect(ctx, x - 7, y - 37, 14, 3, '#6C5A78');
+      pxRect(ctx, x - 9, y - 40, 3, 5, '#9CA3AF');
+      pxRect(ctx, x + 6, y - 40, 3, 5, '#9CA3AF');
+      ctx.fillStyle = `rgba(255,42,75,${0.65 + Math.sin(t * 5) * 0.25})`;
+      ctx.fillRect(x - 4, y - 32, 8, 2);
+      // 玄铁巨盾
+      pxRect(ctx, x - 16, y - 25, 5, 16, '#7A6A88');
+      pxRect(ctx, x - 15, y - 23, 3, 12, '#4A3B57');
+      // 冲锋前摇：猩红拖影
+      if (e.state === 'charge') {
+        for (let i = 1; i <= 3; i++) {
+          ctx.fillStyle = `rgba(230,57,70,${0.18 / i})`;
+          ctx.fillRect(x - e.facing * (16 + i * 6), y - 22, 10, 12);
+        }
+        ctx.fillStyle = `rgba(255,42,75,${0.25 + Math.sin(t * 18) * 0.2})`;
+        ctx.fillRect(x - 12, y - 42, 24, 2);
+      }
     } else {
       const h = e.type === 'masked' ? 20 : 15;
       const w = e.type === 'masked' ? 12 : 10;
@@ -2128,12 +2876,14 @@ export class PixelRenderer {
 
   private drawEnemyFlash(ctx: CanvasRenderingContext2D, e: Enemy, x: number): void {
     if (e.flash <= 0) return;
-    const y = e.flying ? e.y : VIEW.groundY - 16;
+    const y = e.flying ? e.y : VIEW.groundY - (e.type === 'breeder' ? 18 : 16);
+    const rx = e.type === 'breeder' ? 19 : e.type === 'crusher' ? 14 : 11;
+    const ry = e.flying ? 8 : e.type === 'breeder' ? 16 : e.type === 'crusher' ? 18 : 13;
     ctx.save();
     ctx.globalCompositeOperation = 'lighter';
     ctx.fillStyle = `rgba(255,255,255,${0.72 * Math.min(1, e.flash / 0.06)})`;
     ctx.beginPath();
-    ctx.ellipse(x, y, 11, e.flying ? 8 : 13, 0, 0, Math.PI * 2);
+    ctx.ellipse(x, y, rx, ry, 0, 0, Math.PI * 2);
     ctx.fill();
     ctx.restore();
   }
@@ -2400,6 +3150,46 @@ export class PixelRenderer {
           ctx.fillRect(x - 2, v.y, 4, 2);
           break;
         }
+        case 'flame': {
+          const s = Math.max(1, v.size * (0.6 + k));
+          ctx.fillStyle = v.color;
+          ctx.beginPath();
+          ctx.moveTo(x, v.y - s * 2);
+          ctx.lineTo(x + s, v.y);
+          ctx.lineTo(x, v.y + s);
+          ctx.lineTo(x - s, v.y);
+          ctx.closePath();
+          ctx.fill();
+          ctx.fillStyle = 'rgba(255,240,190,0.7)';
+          ctx.fillRect(x - 1, v.y - 1, 2, 2);
+          break;
+        }
+        case 'shield': {
+          const r = Math.max(2, (1 - k) * v.size * 2 + 6);
+          ctx.strokeStyle = v.color;
+          ctx.lineWidth = 1.5;
+          ctx.beginPath();
+          ctx.arc(x, v.y, r, Math.PI * 0.15, Math.PI * 0.85);
+          ctx.stroke();
+          ctx.beginPath();
+          ctx.arc(x, v.y, r, Math.PI * 1.15, Math.PI * 1.85);
+          ctx.stroke();
+          break;
+        }
+        case 'marrow': {
+          const s = Math.max(2, v.size * (0.8 + (1 - k) * 0.6));
+          ctx.fillStyle = v.color;
+          ctx.beginPath();
+          ctx.moveTo(x, v.y - s);
+          ctx.lineTo(x + s * 0.65, v.y);
+          ctx.lineTo(x, v.y + s);
+          ctx.lineTo(x - s * 0.65, v.y);
+          ctx.closePath();
+          ctx.fill();
+          ctx.fillStyle = '#F0E6FF';
+          ctx.fillRect(x - 1, v.y - 2, 2, 2);
+          break;
+        }
         default:
           break;
       }
@@ -2443,28 +3233,39 @@ export class PixelRenderer {
     const hall = world.structures.find((s) => s.kind === 'hall');
     if (!hall) return;
     const x = this.sx(hall.x, camera);
+    const golden = t.tier === 2;
     if (t.active) {
-      const cloudAlpha = Math.min(0.75, t.timer * 0.4);
-      const cg = ctx.createLinearGradient(0, 0, 0, 150);
-      cg.addColorStop(0, `rgba(24,30,44,${cloudAlpha})`);
+      const cloudAlpha = Math.min(golden ? 0.88 : 0.75, t.timer * 0.4);
+      const cg = ctx.createLinearGradient(0, 0, 0, 170);
+      cg.addColorStop(0, golden ? `rgba(18,12,30,${cloudAlpha})` : `rgba(24,30,44,${cloudAlpha})`);
       cg.addColorStop(1, 'rgba(40,52,70,0)');
       ctx.fillStyle = cg;
       ctx.fillRect(0, 0, VIEW.width, 170);
-      for (let i = 0; i < 5; i++) {
-        const cx = x - 70 + i * 35 + Math.sin(world.elapsed * 0.8 + i) * 8;
-        ctx.fillStyle = `rgba(70,86,108,${0.28 + Math.sin(world.elapsed * 2 + i) * 0.08})`;
+      for (let i = 0; i < 6; i++) {
+        const cx = x - 90 + i * 36 + Math.sin(world.elapsed * 0.8 + i) * 8;
+        ctx.fillStyle = golden
+          ? `rgba(70,42,96,${0.3 + Math.sin(world.elapsed * 2 + i) * 0.1})`
+          : `rgba(70,86,108,${0.28 + Math.sin(world.elapsed * 2 + i) * 0.08})`;
         ctx.beginPath();
-        ctx.ellipse(cx, 58 + Math.sin(i * 1.7) * 10, 34, 12, 0, 0, Math.PI * 2);
+        ctx.ellipse(cx, 52 + Math.sin(i * 1.7) * 12, 38, 13, 0, 0, Math.PI * 2);
         ctx.fill();
       }
-      const warn = Math.max(0, t.nextBolt - t.timer);
-      if (t.bolts < 3 && warn < 0.35) {
-        ctx.fillStyle = `rgba(207,232,255,${0.18 + (1 - warn / 0.35) * 0.25})`;
+      const interval = golden ? 6 : 4.4;
+      const warn = Math.max(0, Math.min(interval, t.nextBolt - t.timer));
+      if (warn < 0.5) {
+        const flash = (1 - warn / 0.5) * 0.32;
+        ctx.fillStyle = golden
+          ? `rgba(210,190,255,${flash})`
+          : `rgba(207,232,255,${flash})`;
+        ctx.fillRect(0, 0, VIEW.width, VIEW.height);
+      }
+      if (golden && t.overlapBloodMoon) {
+        ctx.fillStyle = `rgba(110,16,28,${0.1 + Math.sin(world.elapsed * 4) * 0.05})`;
         ctx.fillRect(0, 0, VIEW.width, VIEW.height);
       }
     }
     if (world.hallLevel >= 3 && world.hallLit) {
-      const alpha = t.active ? 0.25 : 0.4;
+      const alpha = world.daoFoundation ? 0.62 : t.active ? 0.3 : 0.4;
       ctx.save();
       ctx.translate(x, VIEW.groundY - 3);
       ctx.scale(1, 0.28);
@@ -2483,6 +3284,19 @@ export class PixelRenderer {
         const a = (Math.PI / 4) * i;
         ctx.fillStyle = `rgba(207,232,255,${alpha})`;
         ctx.fillRect(Math.cos(a) * 44 - 1, Math.sin(a) * 44 - 1, 2, 2);
+      }
+      // 金丹道统：外层金色道纹
+      if (world.daoFoundation) {
+        ctx.strokeStyle = `rgba(244,211,94,${0.35 + Math.sin(world.elapsed * 1.6) * 0.12})`;
+        ctx.beginPath();
+        ctx.arc(0, 0, 58, 0, Math.PI * 2);
+        ctx.stroke();
+        ctx.rotate(-world.elapsed * 0.4);
+        for (let i = 0; i < 12; i++) {
+          const a = (Math.PI / 6) * i;
+          ctx.fillStyle = 'rgba(255,240,190,0.55)';
+          ctx.fillRect(Math.cos(a) * 58 - 1, Math.sin(a) * 58 - 1, 2, 2);
+        }
       }
       ctx.restore();
     }
@@ -2519,6 +3333,24 @@ export class PixelRenderer {
       if (!tree) return;
       wx = tree.x;
       top = 74;
+    } else if (focus.id.startsWith('vein:')) {
+      const id = focus.id.slice(5);
+      const vein = world.spiritVeins.find((v) => v.id === id);
+      if (!vein) return;
+      wx = vein.x;
+      top = 52;
+    } else if (focus.id.startsWith('habitat:')) {
+      const type = focus.id.slice(8);
+      const habitat = world.habitats.find((h) => h.mountType === type);
+      if (!habitat) return;
+      wx = habitat.x;
+      top = 40;
+    } else if (focus.id.startsWith('hermit:')) {
+      const id = focus.id.slice(7);
+      const hermit = world.hermits.find((h) => h.id === id);
+      if (!hermit) return;
+      wx = hermit.hutX;
+      top = 46;
     } else {
       const s = world.structures.find((st) => st.id === focus.id);
       if (!s) return;
@@ -2546,10 +3378,11 @@ export class PixelRenderer {
     ctx.lineWidth = 1;
     ctx.strokeRect(x - w / 2 + 0.5, y - h + 0.5, w - 1, h - 1);
 
-    // 灵石图标
+    // 灵石 / 灵髓图标
     const ix = x - w / 2 + 8 * scale;
     const iy = y - h / 2;
-    ctx.fillStyle = accent;
+    const marrow = (focus.marrowCost ?? 0) > 0;
+    ctx.fillStyle = marrow ? '#B388FF' : accent;
     ctx.beginPath();
     ctx.moveTo(ix, iy - 4 * scale);
     ctx.lineTo(ix + 2 * scale, iy);
@@ -2557,15 +3390,27 @@ export class PixelRenderer {
     ctx.lineTo(ix - 2 * scale, iy);
     ctx.closePath();
     ctx.fill();
+    if (marrow) {
+      ctx.fillStyle = '#EDE0FF';
+      ctx.fillRect(ix - 1, iy - 2 * scale, 2, 2);
+    }
 
-    // 进度条
+    // 进度条：灵石计价时显示投入进度；纯灵髓门槛显示灵髓数量点
     const bx = x - w / 2 + 13 * scale;
     const bw = w - 17 * scale;
-    ctx.fillStyle = 'rgba(255,255,255,0.16)';
-    ctx.fillRect(bx, iy - 2 * scale, bw, 4 * scale);
-    const ratio = Math.max(0, Math.min(1, focus.cost > 0 ? focus.fed / focus.cost : 0));
-    ctx.fillStyle = accent;
-    ctx.fillRect(bx, iy - 2 * scale, Math.round(bw * ratio), 4 * scale);
+    if (focus.cost > 0) {
+      ctx.fillStyle = 'rgba(255,255,255,0.16)';
+      ctx.fillRect(bx, iy - 2 * scale, bw, 4 * scale);
+      const ratio = Math.max(0, Math.min(1, focus.fed / focus.cost));
+      ctx.fillStyle = accent;
+      ctx.fillRect(bx, iy - 2 * scale, Math.round(bw * ratio), 4 * scale);
+    } else if (marrow) {
+      const need = Math.min(3, focus.marrowCost ?? 0);
+      for (let i = 0; i < need; i++) {
+        ctx.fillStyle = '#B388FF';
+        ctx.fillRect(bx + i * (bw / 3) + 1, iy - 2 * scale, Math.max(2, bw / 3 - 2), 4 * scale);
+      }
+    }
 
     // 护庙古树：长按确认进度环
     if (focus.holdCost && focus.holdCost > 0) {
@@ -2602,13 +3447,25 @@ export class PixelRenderer {
     }
     if (world.tribulation.active) {
       const t = Math.min(1, world.tribulation.timer / 2);
-      ctx.fillStyle = `rgba(10,16,30,${0.18 * t})`;
+      ctx.fillStyle =
+        world.tribulation.tier === 2
+          ? `rgba(36,18,58,${0.22 * t})`
+          : `rgba(10,16,30,${0.18 * t})`;
       ctx.fillRect(0, 0, VIEW.width, VIEW.height);
     }
 
     // 灯火辉光
     const glows: { x: number; y: number; r: number; color: string }[] = [];
     const base = VIEW.groundY;
+    for (const vein of world.spiritVeins) {
+      if (vein.state !== 'active') continue;
+      glows.push({
+        x: vein.x,
+        y: base - 26,
+        r: 46,
+        color: 'rgba(124,232,216,0.16)',
+      });
+    }
     for (const s of world.structures) {
       if (s.kind === 'hall') {
         const intensity = world.hallLit ? 1 : 0.35;
@@ -2623,6 +3480,14 @@ export class PixelRenderer {
         glows.push({ x: s.x, y: base - 30, r: 30, color: 'rgba(230,57,70,0.14)' });
       } else if (s.kind === 'wall' && s.talisman) {
         glows.push({ x: s.x, y: base - 30, r: 24, color: 'rgba(255,215,90,0.16)' });
+      } else if (s.kind === 'vault' && world.vault.marrow > 0) {
+        glows.push({ x: s.x, y: base - 18, r: 26, color: 'rgba(179,136,255,0.2)' });
+      } else if (s.kind === 'chest' && s.variant === 'marrow' && !s.active) {
+        glows.push({ x: s.x, y: base - 16, r: 22, color: 'rgba(179,136,255,0.16)' });
+      } else if (s.kind === 'farm' && s.variant === 'cauldron') {
+        glows.push({ x: s.x, y: base - 20, r: 26, color: 'rgba(255,150,70,0.2)' });
+      } else if (s.kind === 'tower' && s.variant === 'thunder') {
+        glows.push({ x: s.x, y: base - 60, r: 24, color: 'rgba(158,201,232,0.18)' });
       }
     }
     if (dark > 0.15) {

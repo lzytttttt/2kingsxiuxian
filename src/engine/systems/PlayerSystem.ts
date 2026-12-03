@@ -1,16 +1,19 @@
-import { DAY, PLAYER, VIEW } from '../../config/balance';
+import { DAY, ECON, PLAYER, VEIN, VIEW, mountSpec } from '../../config/balance';
 import { TUNING } from '../../config/tuning';
 import type { EventBus } from '../EventBus';
 import type { InputManager } from '../InputManager';
 import type { Player, World } from '../types';
 import {
+  activeVeinCount,
   canGraze,
   countRole,
   guideTo,
   spawnCoin,
+  spawnMarrowDrop,
   spawnVfx,
 } from '../WorldState';
-import { feedTarget, findFocus, type InteractTarget } from './BuildingSystem';
+import { feedTarget, findFocus, tryTeleport, type InteractTarget } from './BuildingSystem';
+import { damageEnemy } from './CombatCore';
 
 function approach(current: number, target: number, maxDelta: number): number {
   if (current < target) return Math.min(target, current + maxDelta);
@@ -37,6 +40,11 @@ export function updatePlayer(
   const move = tune.movementPhysics;
   const staminaTune = tune.stamina;
   const feel = tune.inputFeel;
+  const spec = mountSpec(p.mountType);
+  if (p.staminaMax !== spec.staminaMax) {
+    p.staminaMax = spec.staminaMax;
+    p.stamina = Math.min(p.stamina, p.staminaMax);
+  }
 
   if (p.invuln > 0) p.invuln -= dt;
   if (p.elixirTimer > 0) p.elixirTimer = Math.max(0, p.elixirTimer - dt);
@@ -47,6 +55,7 @@ export function updatePlayer(
   if (p.feedCooldown > 0) p.feedCooldown = Math.max(0, p.feedCooldown - dt);
   if (p.dropCooldown > 0) p.dropCooldown = Math.max(0, p.dropCooldown - dt);
   if (p.skidTimer > 0) p.skidTimer = Math.max(0, p.skidTimer - dt);
+  if (p.teleportCooldown > 0) p.teleportCooldown = Math.max(0, p.teleportCooldown - dt);
 
   const left = input.isDown('left');
   const right = input.isDown('right');
@@ -54,17 +63,49 @@ export function updatePlayer(
   const downPressed = input.wasPressed('down');
   const downReleased = input.wasReleased('down');
   const skillPressed = input.wasPressed('up');
+  const teleportPressed = input.wasPressed('teleport');
   const elixir = p.elixirTimer > 0;
 
-  // ── 神驹神通：踏云震气 ──
-  if (skillPressed && p.skillCooldown <= 0 && p.stamina >= PLAYER.skillCost && p.tiredTimer <= 0) {
-    p.skillTimer = PLAYER.skillDuration;
-    p.skillCooldown = PLAYER.skillCooldown;
-    p.stamina -= PLAYER.skillCost;
-    p.sprintLocked = true;
-    bus.sfx('coin');
-    spawnVfx(world, 'ring', p.x, VIEW.groundY - 12, { color: '#A8E6CF', life: 0.8, size: 8 });
-    bus.shake(0.8);
+  // ── 灵兽神通（W）：按坐骑分派 ──
+  if (
+    skillPressed &&
+    p.skillCooldown <= 0 &&
+    p.stamina >= spec.skillStaminaCost &&
+    p.tiredTimer <= 0
+  ) {
+    p.skillCooldown = spec.skillCooldown;
+    p.stamina -= spec.skillStaminaCost;
+    if (p.mountType === 'lion') {
+      castLionBreath(world, bus);
+      p.skillTimer = 0.6;
+    } else if (p.mountType === 'turtle') {
+      castTurtleShield(world, bus);
+      p.skillTimer = 4;
+    } else {
+      p.skillTimer = spec.skillDuration;
+      p.sprintLocked = true;
+      spawnVfx(world, 'ring', p.x, VIEW.groundY - 12, { color: '#A8E6CF', life: 0.8, size: 8 });
+      bus.shake(0.8);
+    }
+    bus.sfx(p.mountType === 'lion' ? 'thunder' : 'coin');
+  }
+
+  // ── 大周天灵脉传送（T） ──
+  if (teleportPressed) {
+    tryTeleport(world, bus);
+  }
+
+  // ── 接应脱困隐士 ──
+  if (p.carryingHermitId === null) {
+    const wandering = world.hermits.find(
+      (h) => h.state === 'wandering' && Math.abs(h.x - p.x) < 26,
+    );
+    if (wandering) {
+      wandering.state = 'riding';
+      p.carryingHermitId = wandering.id;
+      bus.toast('接应隐士重新随行', 'good');
+      spawnVfx(world, 'ring', p.x, VIEW.groundY - 18, { color: '#E9C46A', life: 0.7, size: 6 });
+    }
   }
 
   // ── 方向与双击疾驰 ──
@@ -93,20 +134,22 @@ export function updatePlayer(
     (input.isDown('run') || p.sprintLocked) &&
     p.skillTimer <= 0;
 
+  const deerSkill = p.skillTimer > 0 && p.mountType === 'deer';
+  const mountSpeedScale = spec.speedPxS / PLAYER.runSpeed;
   const maxSpeed =
     p.tiredTimer > 0
       ? move.tiredMaxSpeedPxS
-      : p.skillTimer > 0
+      : deerSkill
         ? PLAYER.skillSpeed
         : wantsSprint
-          ? move.runMaxSpeedPxS
+          ? move.runMaxSpeedPxS * mountSpeedScale
           : move.walkMaxSpeedPxS;
 
   // ── 加减速 / 转向急停 ──
   if (dir !== 0) p.facing = dir < 0 ? -1 : 1;
   if (dir === 0) {
     p.vx = approach(p.vx, 0, move.decelFrictionPxS2 * dt);
-  } else if (p.skillTimer > 0) {
+  } else if (deerSkill) {
     p.vx = approach(p.vx, dir * PLAYER.skillSpeed, move.accelRunPxS2 * 1.4 * dt);
   } else if (Math.sign(p.vx) !== 0 && Math.sign(p.vx) !== dir) {
     // 反向蹬地：先以 turnDecel 卸掉惯性，再自然进入反向加速
@@ -155,7 +198,7 @@ export function updatePlayer(
   if (p.tiredTimer > 0) p.tiredTimer = Math.max(0, p.tiredTimer - dt);
 
   if (sprinting) {
-    p.stamina -= staminaTune.sprintDrainPerSec * dt * (elixir ? 0.5 : 1);
+    p.stamina -= staminaTune.sprintDrainPerSec * spec.drainMultiplier * dt * (elixir ? 0.5 : 1);
     if (p.stamina <= 0) {
       p.stamina = 0;
       p.sprintLocked = false;
@@ -163,7 +206,7 @@ export function updatePlayer(
       p.mount = 'tired';
       p.grazeTimer = 0;
       bus.sfx('error', p.x);
-      bus.toast('踏云青驹力竭，需缓行回气', 'warn');
+      bus.toast(`${spec.name}力竭，需缓行回气`, 'warn');
     }
   } else if (p.stamina < p.staminaMax) {
     const idle = !moving && dir === 0;
@@ -171,7 +214,8 @@ export function updatePlayer(
     const regen = canEat
       ? staminaTune.grazeRegenPerSec
       : staminaTune.passiveRegenPerSec * (elixir ? 2 : 1);
-    p.stamina = Math.min(p.staminaMax, p.stamina + regen * dt);
+    const veinBonus = activeVeinCount(world) >= 1 ? 1 + VEIN.resonanceStaminaBonus : 1;
+    p.stamina = Math.min(p.staminaMax, p.stamina + regen * veinBonus * dt);
   }
 
   if (!moving && dir === 0) p.grazeTimer += dt;
@@ -186,7 +230,7 @@ export function updatePlayer(
       p.breathTimer = 0.5;
       spawnVfx(world, 'heal', p.x, VIEW.groundY - 4, { color: '#BFE8C9', life: 0.5, size: 1, vy: -8 });
     }
-  } else if (sprinting || p.skillTimer > 0) {
+  } else if (sprinting || deerSkill) {
     p.mount = 'run';
   } else if (moving || dir !== 0) {
     p.mount = 'walk';
@@ -196,7 +240,7 @@ export function updatePlayer(
   if (p.breathTimer > 0) p.breathTimer = Math.max(0, p.breathTimer - dt);
 
   // 耐力 >30%：马尾与马蹄拖曳淡青灵气微粒
-  if ((sprinting || p.skillTimer > 0) && p.stamina > staminaTune.lowWarningThreshold && Math.random() < dt * 26) {
+  if ((sprinting || deerSkill) && p.stamina > staminaTune.lowWarningThreshold && Math.random() < dt * 26) {
     spawnVfx(world, 'spark', p.x - p.facing * 14, VIEW.groundY - 8, {
       color: '#A8E6CF',
       life: 0.35,
@@ -204,6 +248,23 @@ export function updatePlayer(
       vx: -p.facing * 30,
       vy: -12,
     });
+  }
+
+  // v0.3 踏云逐风：技能期间自动吸附沿途灵石
+  if (deerSkill) {
+    for (let i = world.coins.length - 1; i >= 0; i--) {
+      const coin = world.coins[i]!;
+      if (coin.heldBy !== null) continue;
+      if (Math.abs(coin.x - p.x) > 150) continue;
+      coin.magnetToPlayer = true;
+      if (coin.settled && world.bag < world.bagCap && Math.abs(coin.x - p.x) < 26) {
+        world.bag += coin.value;
+        world.stats.coinsEarned += coin.value;
+        bus.sfx('coin', coin.x);
+        spawnVfx(world, 'coin', coin.x, coin.y, { color: '#F4D35E', life: 0.35, size: 2, vy: -24 });
+        world.coins.splice(i, 1);
+      }
+    }
   }
   // 10%~30%：口鼻每 0.6s 喷出白色喘息雾
   if (p.stamina > 0 && p.stamina <= staminaTune.lowWarningThreshold) {
@@ -295,12 +356,14 @@ export function updatePlayer(
   if (world.hallLevel >= 2 && world.bank > 0 && world.bag === 0 && p.bankTimer <= 0) {
     const bank = world.structures.find((s) => s.shop === 'bank');
     if (bank && Math.abs(bank.x - p.x) < 46) {
-      const amount = Math.min(world.bank, 10);
-      world.bank -= amount;
-      world.bag += amount;
-      p.bankTimer = 1.4;
-      bus.sfx('coin', bank.x);
-      bus.toast(`自聚宝堂取出 ${amount} 枚灵石`, 'good');
+      const amount = Math.min(world.bank, ECON.bankWithdrawAmount, world.bagCap - world.bag);
+      if (amount > 0) {
+        world.bank -= amount;
+        world.bag += amount;
+        p.bankTimer = 1.4;
+        bus.sfx('coin', bank.x);
+        bus.toast(`自聚宝堂取出 ${amount} 枚灵石`, 'good');
+      }
     }
   }
 
@@ -406,6 +469,69 @@ export function confirmSanctuaryChop(world: World, focus: InteractTarget, bus: E
   if (camp) camp.warnTimer = 1.2;
 }
 
+/** 赤炎狻猊：前方扇形灵火，灼烧并击退魔潮（CD 14s） */
+function castLionBreath(world: World, bus: EventBus): void {
+  const p = world.player;
+  const dir = p.facing;
+  let hit = 0;
+  for (const e of world.enemies) {
+    if (e.gone) continue;
+    const dx = (e.x - p.x) * dir;
+    if (dx < -16 || dx > 200) continue;
+    if (e.flying && Math.abs(e.y - (VIEW.groundY - 90)) > 90) continue;
+    damageEnemy(world, e, 45, bus, 'aoe');
+    e.x += dir * 52;
+    e.flash = 0.1;
+    e.attackCooldown = Math.max(e.attackCooldown, 1.1);
+    hit += 1;
+    spawnVfx(world, 'flame', e.x, e.flying ? e.y : VIEW.groundY - 14, {
+      color: '#FF8C42',
+      life: 0.55,
+      size: 5,
+      vx: dir * 24,
+      vy: -28,
+    });
+  }
+  for (let i = 0; i < 12; i++) {
+    spawnVfx(world, 'flame', p.x + dir * (22 + i * 14), VIEW.groundY - 16 - (i % 3) * 6, {
+      color: i % 2 === 0 ? '#FF8C42' : '#FFD166',
+      life: 0.4 + (i % 4) * 0.08,
+      size: 4,
+      vx: dir * (60 + Math.random() * 40),
+      vy: -20 - Math.random() * 20,
+      gravity: -20,
+    });
+  }
+  bus.shake(1.8);
+  bus.toast(hit > 0 ? `离火吐息：灼烧 ${hit} 只魔物` : '离火吐息掠过林间', hit > 0 ? 'good' : 'info');
+}
+
+/** 玄冥灵龟：为周围 240px 友军与阵墙附加 4s 护盾（吸收 60 伤害，CD 16s） */
+function castTurtleShield(world: World, bus: EventBus): void {
+  const p = world.player;
+  p.shieldHp = 60;
+  p.shieldTimer = 4;
+  let shielded = 1;
+  for (const s of world.structures) {
+    if (s.kind !== 'wall' || s.level <= 0 || s.hp <= 0) continue;
+    if (Math.abs(s.x - p.x) > 240) continue;
+    s.shieldHp = 60;
+    s.shieldTimer = 4;
+    shielded += 1;
+    spawnVfx(world, 'shield', s.x, VIEW.groundY - 26, { color: '#7CE8D8', life: 0.8, size: 7 });
+  }
+  for (const d of world.disciples) {
+    if (d.gone || d.role === 'vagrant') continue;
+    if (Math.abs(d.x - p.x) > 240) continue;
+    d.shieldHp = 60;
+    d.shieldTimer = 4;
+    shielded += 1;
+  }
+  spawnVfx(world, 'ring', p.x, VIEW.groundY - 16, { color: '#7CE8D8', life: 1.0, size: 18 });
+  bus.shake(0.9);
+  bus.toast(`玄水护罩：${shielded} 个友方目标获得 60 点护盾`, 'good');
+}
+
 export function dropCrown(world: World, bus: EventBus, x: number): void {
   const c = world.crown;
   c.dropped = true;
@@ -424,14 +550,36 @@ export function dropCrown(world: World, bus: EventBus, x: number): void {
   bus.rumble(0.7, 180);
 }
 
-/** 掌门受击：先撞落灵石，袋空则震落道印 */
+/** 掌门受击：护罩优先吸收；随后震落极品灵髓 / 灵石 / 道印 */
 export function hurtPlayer(world: World, bus: EventBus, fromX: number): void {
   const p = world.player;
   if (p.invuln > 0) return;
+
+  // v0.3 玄水护罩吸收一次撞击
+  if (p.shieldHp > 0 && p.shieldTimer > 0) {
+    p.shieldHp = 0;
+    p.shieldTimer = 0;
+    p.invuln = 0.7;
+    p.knockback = Math.sign(p.x - fromX || 1) * 120;
+    spawnVfx(world, 'shield', p.x, VIEW.groundY - 22, { color: '#7CE8D8', life: 0.6, size: 8 });
+    bus.sfx('talisman', p.x);
+    bus.shake(1.2);
+    bus.toast('玄水护罩抵住撞击，护住储物袋与灵髓', 'good');
+    return;
+  }
+
   p.invuln = PLAYER.hurtInvuln;
   p.knockback = Math.sign(p.x - fromX || 1) * 260;
   bus.sfx('hurt');
   bus.shake(2.4);
+
+  // v0.3：极品灵髓被撞落，可被妖魔抢走
+  if (p.marrow > 0) {
+    p.marrow -= 1;
+    spawnMarrowDrop(world, p.x, VIEW.groundY - 24);
+    bus.toast('撞击震落 1 枚极品灵髓！速速拾回', 'bad');
+    spawnVfx(world, 'marrow', p.x, VIEW.groundY - 22, { color: '#B388FF', life: 0.8, size: 4, vy: -30 });
+  }
 
   if (world.bag > 0) {
     const spill = Math.min(world.bag, 5);

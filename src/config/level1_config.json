@@ -1,6 +1,7 @@
 {
   "levelId": "realm_01_qingyun",
   "name": "青云初境 · 凡尘灵岛",
+  "theme": "qingyun",
   "worldBounds": { "minX": -6000, "maxX": 6000, "groundY": 205 },
   "timeConfig": {
     "dayDurationSec": 240,
@@ -13,30 +14,66 @@
   "playerSpawn": {
     "x": -260,
     "initialSpiritStones": 8,
-    "mountId": "spr_mount_horse"
+    "mountId": "deer"
   },
+  "spiritVeins": [
+    { "id": "vein_west_1", "x": -2450 },
+    { "id": "vein_west_2", "x": -4450 },
+    { "id": "vein_east_1", "x": 1500 },
+    { "id": "vein_east_2", "x": 3850 }
+  ],
+  "marrowChests": [
+    { "id": "chest_marrow_west", "x": -2900, "amount": 1 },
+    { "id": "chest_marrow_east", "x": 2550, "amount": 1 },
+    { "id": "chest_marrow_dock", "x": 4850, "amount": 1 }
+  ],
+  "mountHabitats": [
+    { "mountType": "deer", "x": -1450 },
+    { "mountType": "lion", "x": 2050 },
+    { "mountType": "turtle", "x": -3950 }
+  ],
+  "hermitHuts": [
+    { "kind": "array_master", "x": -3300 },
+    { "kind": "alchemist", "x": 3050 }
+  ],
   "landmarks": [
     { "id": "cliff_portal_west", "type": "portal_cliff", "x": -5800, "destructibleInMvp": false },
     { "id": "shrine_sword_west", "type": "shrine_sword", "x": -4700, "cost": 6, "buffDays": 3 },
+    { "id": "vein_west_2", "type": "vein_slot", "x": -4450 },
+    { "id": "habitat_turtle", "type": "mount_habitat", "x": -3950 },
     { "id": "portal_west_1", "type": "portal_small", "x": -3600, "hp": 450, "requiredForVictory": false },
+    { "id": "hermit_hut_array", "type": "hermit_hut", "x": -3300 },
+    { "id": "chest_marrow_west", "type": "marrow_chest", "x": -2900, "marrow": 1 },
     { "id": "camp_west", "type": "vagrant_camp", "x": -2650, "protectedTreeRadius": 180 },
+    { "id": "vein_west_1", "type": "vein_slot", "x": -2450 },
     { "id": "chest_west", "type": "spirit_chest", "x": -2100, "stones": 10 },
     { "id": "farm_slot_west", "type": "farm_slot", "x": -1650 },
+    { "id": "habitat_deer", "type": "mount_habitat", "x": -1450 },
     { "id": "wall_west_2", "type": "wall_slot", "x": -1150 },
     { "id": "tower_west_2", "type": "tower_slot", "x": -1060 },
+    { "id": "workshop_west", "type": "siege_workshop", "x": -700 },
     { "id": "wall_west_1", "type": "wall_slot", "x": -520 },
     { "id": "tower_west_1", "type": "tower_slot", "x": -440 },
+    { "id": "vault", "type": "treasure_vault", "x": -330 },
     { "id": "sect_hall", "type": "sect_hall", "x": 0, "initialLevel": 0 },
     { "id": "tower_east_1", "type": "tower_slot", "x": 440 },
     { "id": "wall_east_1", "type": "wall_slot", "x": 520 },
-    { "id": "spirit_boat", "type": "spirit_boat", "x": 950, "keelCost": 10, "plankTotalCost": 20, "launchCost": 10 },
+    { "id": "stable", "type": "mount_stable", "x": 360 },
+    { "id": "workshop_east", "type": "siege_workshop", "x": 700 },
+    { "id": "spirit_boat", "type": "spirit_boat", "x": 950, "keelCost": 12, "plankTotalCost": 26, "launchCost": 12 },
     { "id": "tower_east_2", "type": "tower_slot", "x": 1270 },
     { "id": "wall_east_2", "type": "wall_slot", "x": 1350 },
+    { "id": "vein_east_1", "type": "vein_slot", "x": 1500 },
     { "id": "farm_slot_east", "type": "farm_slot", "x": 1850 },
+    { "id": "habitat_lion", "type": "mount_habitat", "x": 2050 },
     { "id": "merchant_hut_east", "type": "merchant_hut", "x": 2350, "protectedTreeRadius": 160 },
+    { "id": "chest_marrow_east", "type": "marrow_chest", "x": 2550, "marrow": 1 },
     { "id": "chest_east", "type": "spirit_chest", "x": 2900, "stones": 10 },
+    { "id": "hermit_hut_alchemist", "type": "hermit_hut", "x": 3050 },
     { "id": "camp_east", "type": "vagrant_camp", "x": 3300, "protectedTreeRadius": 180 },
+    { "id": "vein_east_2", "type": "vein_slot", "x": 3850 },
     { "id": "portal_east_1", "type": "portal_small", "x": 4300, "hp": 450, "requiredForVictory": true },
+    { "id": "chest_marrow_dock", "type": "marrow_chest", "x": 4850, "marrow": 1 },
     { "id": "portal_dock_east", "type": "portal_dock", "x": 5200, "hp": 650, "requiredForVictory": true },
     { "id": "cloud_dock", "type": "dock_and_lighthouse", "x": 5750 }
   ],

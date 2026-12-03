@@ -1,7 +1,8 @@
-import { DAY, ECON, HALL, SEASONS, SEASON_BY_ID, VIEW, WALL } from '../../config/balance';
+import { DAY, ECON, HALL, SEASONS, SEASON_BY_ID, VEIN, VIEW, WALL } from '../../config/balance';
 import type { EventBus } from '../EventBus';
 import type { Season, World } from '../types';
-import { builtWalls, spawnCoin } from '../WorldState';
+import { builtWalls, hasSmallCirculation, spawnCoin } from '../WorldState';
+import { spawnPillsForCauldrons } from './ExplorationSystem';
 
 export interface TimeEvents {
   newDay: boolean;
@@ -145,6 +146,15 @@ function onNewDay(world: World, bus: EventBus, seasonChanged: boolean): void {
     }
   }
 
+  // v0.3 小周天共鸣：黎明为所有阵墙持续回血 10s
+  if (hasSmallCirculation(world)) {
+    world.wallHealTimer = VEIN.dawnHealDuration;
+    bus.toast('小周天灵脉共鸣：阵墙沐灵光，10s 内缓缓回血', 'good');
+  }
+
+  // v0.3 聚灵丹炉：每日炼制护体灵丹
+  spawnPillsForCauldrons(world, bus);
+
   // 云游散商次日返还
   for (const s of world.structures) {
     if (s.kind === 'merchant' && s.timer > 0) {
@@ -192,11 +202,11 @@ function onNewDay(world: World, bus: EventBus, seasonChanged: boolean): void {
   world.aiWallSignature = '';
 }
 
-/** 夜晚来临时计算今夜威胁（供冲突系统与 HUD 使用） */
+/** 夜晚来临时计算今夜威胁（供冲突系统与 HUD 使用；v0.3 分段曲线） */
 export function threatBudget(world: World): number {
-  const destroyed = world.stats.portalsDestroyed;
-  const base = Math.floor(3 + 1.4 * world.time.day + 4 * destroyed);
-  return base;
+  const day = world.time.day;
+  const portals = world.structures.filter((s) => s.kind === 'portal' && !s.destroyed).length;
+  return Math.floor(2.5 + 1.1 * day + 0.03 * day * day + 3.2 * portals);
 }
 
 export function wallRepairCostHp(hp: number, maxHp: number): number {

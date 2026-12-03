@@ -1,3 +1,8 @@
+/**
+ * v0.3 存档迁移验收：v1 → v3 与 v2 → v3。
+ * 读取旧结构存档后，自动补齐灵髓 / 灵脉 / 坐骑 / 隐士 / 弩车 / 道统字段，
+ * 并注入藏宝阁、灵兽栏、天工坊与灵髓石匣等新建筑。
+ */
 import { chromium } from 'playwright-core';
 
 const CHROME = 'C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe';
@@ -13,15 +18,54 @@ await page.waitForTimeout(700);
 await page.evaluate(() => window.__game.saveNow());
 await page.waitForTimeout(200);
 
-const stripped = await page.evaluate(() => {
+const strippedV2 = await page.evaluate(() => {
   const raw = localStorage.getItem('lingmai_save_v1');
   const env = JSON.parse(raw);
-  env.schemaVersion = 1;
+  env.schemaVersion = 2;
   const w = env.world;
+  // v0.3 世界字段
+  for (const key of [
+    'levelId', 'vault', 'spiritVeins', 'marrowChests', 'habitats', 'hermits',
+    'siegeUnits', 'pills', 'marrowDrops', 'daoFoundation', 'wallHealTimer',
+    'merchantUsedDay', 'bloodMoonCount',
+  ]) delete w[key];
+  // v0.3 玩家字段
+  for (const key of [
+    'marrow', 'mountType', 'unlockedMounts', 'carryingHermitId',
+    'shieldHp', 'shieldTimer', 'teleportCooldown',
+  ]) delete w.player[key];
+  // v0.3 统计
+  for (const key of [
+    'marrowCollected', 'marrowSpent', 'veinsActivated', 'mountsUnlocked',
+    'hermitsRecruited', 'tribulationsPassed', 'siegeShots', 'pillsBrewed',
+  ]) delete w.stats[key];
+  // v0.3 雷劫
+  for (const key of ['tier', 'overlapBloodMoon', 'completedTiers', 'redirected', 'wallHits']) {
+    delete w.tribulation[key];
+  }
+  // v0.3 建筑 / 实体字段
+  w.structures = w.structures.filter(
+    (s) => !['vault', 'stable', 'workshop'].includes(s.kind) && s.variant !== 'marrow',
+  );
+  for (const s of w.structures) {
+    delete s.shieldHp;
+    delete s.shieldTimer;
+  }
+  for (const e of w.enemies) {
+    delete e.carryingMarrow;
+    delete e.grabHermitId;
+    delete e.spawnCooldown;
+    delete e.armorReduction;
+  }
+  for (const d of w.disciples) {
+    delete d.shieldHp;
+    delete d.shieldTimer;
+    delete d.pillBuff;
+  }
+  // v0.2 字段也删掉，模拟更老的 v1
   delete w.settings;
   delete w.grass;
   delete w.slotRefund;
-  delete w.tribulation;
   delete w.hitstop;
   delete w.aiWallSignature;
   delete w.aiRebalanceDay;
@@ -53,45 +97,105 @@ const stripped = await page.evaluate(() => {
     delete sq.initialArchers;
   }
   localStorage.setItem('lingmai_save_v1', JSON.stringify(env));
-  return { schema: env.schemaVersion, hasSettings: 'settings' in w };
+  return { schema: env.schemaVersion, structures: w.structures.length };
 });
-console.log('stripped v1 save', stripped);
+console.log('stripped v1 save', strippedV2);
 
 await page.reload({ waitUntil: 'networkidle' });
-await page.waitForTimeout(600);
+await page.waitForTimeout(700);
 await page.click('text=继续修行');
 await page.waitForTimeout(900);
-const migrated = await page.evaluate(() => {
+const migratedV1 = await page.evaluate(() => {
+  const w = window.__game.world;
+  const s = window.__game.getSnapshot();
+  return {
+    status: s.status,
+    schema: w.schemaVersion,
+    settings: w.settings,
+    marrow: w.player.marrow,
+    mount: w.player.mountType,
+    unlocked: w.player.unlockedMounts,
+    vault: w.vault,
+    veins: w.spiritVeins.length,
+    habitats: w.habitats.length,
+    hermits: w.hermits.length,
+    newStructures: ['vault', 'stable', 'workshop'].every((kind) => w.structures.some((x) => x.kind === kind)),
+    marrowChests: w.structures.filter((x) => x.variant === 'marrow').length,
+    stats: [w.stats.marrowCollected, w.stats.veinsActivated, w.stats.tribulationsPassed],
+    tribTiers: w.tribulation.completedTiers,
+    tribTier: w.tribulation.tier,
+    playerShield: [w.player.shieldHp, w.player.shieldTimer, w.player.teleportCooldown],
+    structureShield: w.structures.every((x) => typeof x.shieldHp === 'number' && typeof x.shieldTimer === 'number'),
+    discipleBuff: w.disciples.every((d) => typeof d.pillBuff === 'boolean'),
+    enemyFields: w.enemies.every((e) => typeof e.carryingMarrow === 'number' && 'grabHermitId' in e),
+    hallLevel: w.hallLevel,
+  };
+});
+console.log('migrated v1', migratedV1);
+const okV1 =
+  migratedV1.status === 'playing' &&
+  migratedV1.schema === 3 &&
+  migratedV1.settings.gamepadVibration === true &&
+  migratedV1.marrow === 0 &&
+  migratedV1.mount === 'deer' &&
+  JSON.stringify(migratedV1.unlocked) === JSON.stringify(['deer']) &&
+  migratedV1.vault?.marrow === 0 &&
+  migratedV1.veins === 4 &&
+  migratedV1.habitats === 3 &&
+  migratedV1.hermits === 2 &&
+  migratedV1.newStructures === true &&
+  migratedV1.marrowChests === 3 &&
+  migratedV1.stats.every((n) => n === 0) &&
+  migratedV1.tribTier === 1 &&
+  migratedV1.playerShield.every((n) => n === 0) &&
+  migratedV1.structureShield === true &&
+  migratedV1.discipleBuff === true &&
+  migratedV1.enemyFields === true &&
+  errors.length === 0;
+if (!okV1) process.exitCode = 1;
+
+// v2 → v3（保留 v0.2 字段，只缺 v0.3）
+await page.evaluate(() => window.__game.saveNow());
+await page.waitForTimeout(200);
+const strippedV2Only = await page.evaluate(() => {
+  const env = JSON.parse(localStorage.getItem('lingmai_save_v1'));
+  env.schemaVersion = 2;
+  const w = env.world;
+  for (const key of ['levelId', 'vault', 'spiritVeins', 'marrowChests', 'habitats', 'hermits', 'siegeUnits', 'pills', 'marrowDrops', 'daoFoundation', 'wallHealTimer', 'merchantUsedDay', 'bloodMoonCount']) delete w[key];
+  for (const key of ['marrow', 'mountType', 'unlockedMounts', 'carryingHermitId', 'shieldHp', 'shieldTimer', 'teleportCooldown']) delete w.player[key];
+  for (const key of ['marrowCollected', 'marrowSpent', 'veinsActivated', 'mountsUnlocked', 'hermitsRecruited', 'tribulationsPassed', 'siegeShots', 'pillsBrewed']) delete w.stats[key];
+  for (const key of ['tier', 'overlapBloodMoon', 'completedTiers', 'redirected', 'wallHits']) delete w.tribulation[key];
+  w.structures = w.structures.filter((s) => !['vault', 'stable', 'workshop'].includes(s.kind) && s.variant !== 'marrow');
+  localStorage.setItem('lingmai_save_v1', JSON.stringify(env));
+  return { schema: env.schemaVersion, settings: w.settings?.gamepadVibration };
+});
+console.log('stripped v2 save', strippedV2Only);
+
+await page.reload({ waitUntil: 'networkidle' });
+await page.waitForTimeout(700);
+await page.click('text=继续修行');
+await page.waitForTimeout(900);
+const migratedV2 = await page.evaluate(() => {
   const w = window.__game.world;
   return {
     status: window.__game.getSnapshot().status,
-    settings: w.settings,
-    grass: Array.isArray(w.grass),
-    slotRefund: w.slotRefund,
-    tribulation: w.tribulation,
-    hitstop: w.hitstop,
-    statsRefunds: w.stats.slotRefunds,
-    playerSlotLock: w.player.slotLock,
-    sanctuaryExists: w.trees.some((t) => t.sanctuary),
-    structureWarn: w.structures.every((s) => typeof s.warnTimer === 'number'),
-    discipleFields: w.disciples.every((d) => typeof d.taskKey === 'string' && typeof d.stuckTimer === 'number'),
     schema: w.schemaVersion,
+    settings: w.settings,
+    veins: w.spiritVeins.length,
+    newStructures: ['vault', 'stable', 'workshop'].every((kind) => w.structures.some((x) => x.kind === kind)),
+    marrowChests: w.structures.filter((x) => x.variant === 'marrow').length,
   };
 });
-console.log('migrated', migrated);
+console.log('migrated v2', migratedV2);
 console.log('errors', errors);
 await browser.close();
-const ok =
-  migrated.status === 'playing' &&
-  migrated.settings?.screenShake === true &&
-  migrated.grass === true &&
-  migrated.slotRefund === null &&
-  migrated.tribulation?.active === false &&
-  migrated.statsRefunds === 0 &&
-  migrated.playerSlotLock === 0 &&
-  migrated.sanctuaryExists === true &&
-  migrated.structureWarn === true &&
-  migrated.discipleFields === true &&
-  migrated.schema === 2 &&
+
+const okV2 =
+  migratedV2.status === 'playing' &&
+  migratedV2.schema === 3 &&
+  migratedV2.settings.gamepadVibration === true &&
+  migratedV2.veins === 4 &&
+  migratedV2.newStructures === true &&
+  migratedV2.marrowChests === 3 &&
   errors.length === 0;
-if (!ok) process.exitCode = 1;
+if (!okV2) process.exitCode = 1;

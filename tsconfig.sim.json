@@ -13,5 +13,5 @@
     "outDir": ".sim-build",
     "types": []
   },
-  "include": ["src/**/*.ts", "scripts/simulate.ts", "scripts/simulate02.ts", "scripts/*.d.ts"]
+  "include": ["src/**/*.ts", "scripts/simulate.ts", "scripts/simulate02.ts", "scripts/simulate03.ts", "scripts/*.d.ts"]
 }

@@ -1,21 +1,49 @@
 import { SynthAudioEngine } from '../audio/SynthAudioEngine';
-import { DAY, PHASE_LABEL, PLAYER, SEASON_BY_ID, VIEW } from '../config/balance';
+import {
+  BOAT,
+  DAY,
+  HERMIT,
+  MARROW,
+  PHASE_LABEL,
+  PLAYER,
+  SEASON_BY_ID,
+  VIEW,
+  mountSpec,
+} from '../config/balance';
 import { TUNING, exportTuningJson } from '../config/tuning';
 import { PixelRenderer, type FocusInfo } from '../render/PixelRenderer';
 import { Camera } from './Camera';
 import { EventBus, type GameEvent } from './EventBus';
 import { InputManager } from './InputManager';
 import type { AccessibilitySettings, GameStatus, HudSnapshot, Telemetry, World } from './types';
-import { addToast, countRole, createWorld, getStructure, requiredPortalIds, spawnCoin } from './WorldState';
+import {
+  activeVeinCount,
+  addToast,
+  countRole,
+  createWorld,
+  getHermit,
+  getStructure,
+  hasGreatCirculation,
+  requiredPortalIds,
+  spawnCoin,
+} from './WorldState';
 import { seasonDayForDay, seasonForDay, updateTime } from './systems/DayNightSystem';
 import { beginNight, checkOutcome, dawnRetreat, tickBoat, updateEnemies } from './systems/CombatWaveSystem';
-import { updateBuildings, startTribulation, type InteractTarget } from './systems/BuildingSystem';
+import {
+  updateBuildings,
+  startTribulation,
+  startGoldenTribulation,
+  boatProgressRatio,
+  type InteractTarget,
+} from './systems/BuildingSystem';
+import { debugActivateVein, debugDeploySiege } from './systems/BuildingSystem';
 import { updateDisciples, updateWildlife } from './systems/DiscipleAISystem';
 import { updateCoins, updateTools } from './systems/EconomySystem';
 import { updatePlayer } from './systems/PlayerSystem';
 import { updateProjectiles } from './systems/CombatCore';
 import { clearSave, hasSave, inheritWorld, loadWorld, saveWorld } from './systems/SaveLoadSystem';
 import { updateGuide } from './WorldState';
+import { makeEnemy } from './WorldState';
 
 const FIXED_DT = 1 / 60;
 
@@ -146,6 +174,7 @@ export class GameEngine {
 
     const w = this.world;
     this.camera.shakeEnabled = w.settings.screenShake;
+    this.input.vibrationEnabled = w.settings.gamepadVibration;
     if (w.status === 'playing') {
       this.accumulator += dt * w.time.timeScale;
       let steps = 0;
@@ -259,6 +288,7 @@ export class GameEngine {
       hold: w.player.sanctuaryHold,
       holdCost,
       scale: w.settings.largePrompts ? 1.5 : 1,
+      marrowCost: f.marrowCost,
     };
   }
 
@@ -358,12 +388,15 @@ export class GameEngine {
   setSetting(key: keyof AccessibilitySettings, value: boolean): void {
     this.world.settings[key] = value;
     if (key === 'screenShake') this.camera.shakeEnabled = value;
+    if (key === 'gamepadVibration') this.input.vibrationEnabled = value;
     this.bus.toast(
       key === 'screenShake'
         ? `屏幕震动：${value ? '开启' : '关闭'}`
         : key === 'bloodFlash'
           ? `血月强红闪：${value ? '开启' : '关闭'}`
-          : `交互槽位提示：${value ? '放大 1.5x' : '标准'}`,
+          : key === 'gamepadVibration'
+            ? `手柄震动：${value ? '开启' : '关闭'}`
+            : `交互槽位提示：${value ? '放大 1.5x' : '标准'}`,
       'info',
     );
   }
@@ -391,6 +424,10 @@ export class GameEngine {
       slotRefunds: this.world.stats.slotRefunds,
       discipleDeaths: this.world.stats.discipleDeaths,
       rebalances: this.world.stats.rebalances,
+      activeVeins: activeVeinCount(this.world),
+      marrow: this.world.player.marrow,
+      siegeUnits: this.world.siegeUnits.filter((u) => u.state !== 'destroyed').length,
+      enemies: this.world.enemies.filter((e) => !e.gone).length,
     };
   }
 
@@ -437,7 +474,7 @@ export class GameEngine {
   debugCompleteBoat(): void {
     const b = this.world.boat;
     b.keel = true;
-    b.plankCoins = 20;
+    b.plankCoins = BOAT.plankCost;
     b.built = true;
     b.buildTime = 0;
     this.bus.toast('调试：灵舟修复完毕', 'good');
@@ -451,6 +488,63 @@ export class GameEngine {
       this.world.hallLevel = 3;
     }
     startTribulation(this.world, this.bus);
+  }
+
+  // ───────────────────────── v0.3 QA 捷径 ─────────────────────────
+  debugGiveMarrow(n = 1): void {
+    const space = Math.max(0, MARROW.cap - this.world.player.marrow);
+    const give = Math.min(n, space);
+    this.world.player.marrow += give;
+    this.world.vault.marrow += n - give;
+    this.bus.toast(`调试：极品灵髓 +${n}（随身 ${this.world.player.marrow}/${MARROW.cap}）`, 'good');
+  }
+
+  debugUnlockMounts(): void {
+    const all: ('deer' | 'lion' | 'turtle')[] = ['deer', 'lion', 'turtle'];
+    for (const type of all) {
+      if (!this.world.player.unlockedMounts.includes(type)) this.world.player.unlockedMounts.push(type);
+    }
+    this.bus.toast('调试：三种灵兽坐骑已全部解锁', 'good');
+  }
+
+  debugActivateVein(id?: string): void {
+    if (debugActivateVein(this.world, id)) {
+      this.bus.toast('调试：地脉灵眼已激活', 'good');
+    }
+  }
+
+  debugGoldenTribulation(): void {
+    const hall = getStructure(this.world, 'sect_hall');
+    if (hall) {
+      this.world.hallLit = true;
+      hall.level = 3;
+      this.world.hallLevel = 3;
+    }
+    if (!startGoldenTribulation(this.world, this.bus)) {
+      this.world.tribulation.completedTiers = this.world.tribulation.completedTiers.filter((x) => x !== 2);
+      startGoldenTribulation(this.world, this.bus);
+    }
+  }
+
+  debugSpawnEnemy(type: 'greedling' | 'masked' | 'floater' | 'breeder' | 'crusher'): void {
+    const x = this.world.player.x + (this.world.player.facing > 0 ? 240 : -240);
+    const e = makeEnemy(this.world, type, x);
+    e.fromX = x + Math.sign(x) * 200;
+    e.state = 'march';
+    this.bus.toast(`调试：召唤 ${type}`, 'warn');
+  }
+
+  debugUnlockDao(): void {
+    this.world.daoFoundation = true;
+    if (!this.world.tribulation.completedTiers.includes(2)) {
+      this.world.tribulation.completedTiers.push(2);
+    }
+    this.bus.toast('调试：金丹道统已解锁（御剑 +25% / 天工坊）', 'good');
+  }
+
+  debugBuildSiege(side: -1 | 1): void {
+    debugDeploySiege(this.world, side);
+    this.bus.toast('调试：破阵弩车已布设', 'good');
   }
 
   debugDamageWall(id: string, ratio = 0.2): void {
@@ -496,11 +590,27 @@ export class GameEngine {
         hint =
           focus.holdCost > 0
             ? `${focus.label} · 按住 ${focus.holdCost.toFixed(1)} 秒确认`
-            : focus.enabled
-              ? `${focus.label} · 需 ${focus.cost} 灵石（袋中 ${w.bag}）`
-              : `${focus.label} · ${focus.reason}`;
+            : focus.cost > 0
+              ? `${focus.label} · 需 ${focus.cost} 灵石（袋中 ${w.bag}）${
+                  focus.marrowCost > 0 ? ` · 灵髓 ${focus.marrowCost}` : ''
+                }`
+              : focus.marrowCost > 0
+                ? `${focus.label} · 需极品灵髓 ${focus.marrowCost}（袋中 ${w.player.marrow}）`
+                : focus.enabled
+                  ? `${focus.label} · 按 S 确认`
+                  : `${focus.label} · ${focus.reason}`;
       } else if (w.bag >= w.bagCap) {
         hint = '储物袋已满，多余灵石会坠地';
+      } else if (w.tribulation.active && w.tribulation.tier === 2) {
+        const left = Math.max(0, Math.ceil(w.tribulation.total - w.tribulation.timer));
+        hint = w.tribulation.overlapBloodMoon
+          ? `血煞天劫 · 余 ${left}s：劫潮与血月叠加，守住阵墙！`
+          : `金丹雷劫 · 余 ${left}s：雷塔/金符可导引天雷，否则阵墙受创`;
+      } else if (w.player.carryingHermitId) {
+        const hermit = getHermit(w, w.player.carryingHermitId);
+        hint = hermit
+          ? `护送${HERMIT.kinds[hermit.kind].name}至满级${hermit.kind === 'array_master' ? '剑塔' : '灵田'}，投入 10 灵石改造`
+          : '隐士随行中';
       } else if (w.tutorialStep === 0) {
         hint = '行至聚灵火坛，按住 S / ↓ 投入 3 灵石点燃';
       } else if (w.tutorialStep === 1) {
@@ -522,7 +632,12 @@ export class GameEngine {
       } else if (w.time.phase === 'night') {
         hint = '魔潮来袭：守住阵墙，护道金印不可失';
       } else {
-        hint = 'A / D 巡山 · Shift 疾驰 · S 投石建造 · W 神驹踏云';
+        hint =
+          hasGreatCirculation(w) && w.player.teleportCooldown <= 0
+            ? 'W 灵兽神通 · T 大周天灵脉传送（需站在已激活阵眼）· S 投石'
+            : w.player.marrow > 0
+              ? `随身极品灵髓 ${w.player.marrow}/${MARROW.cap} · 可回火坛藏宝阁存放`
+              : 'A / D 巡山 · Shift 疾驰 · S 投石建造 · W 灵兽神通';
       }
     }
 
@@ -534,10 +649,7 @@ export class GameEngine {
     else if (b.pushed) boatStage = 'pushed';
     else if (b.built) boatStage = 'ready';
     else if (b.keel) boatStage = 'keel';
-    boatProgress = Math.min(
-      1,
-      ((b.keel ? 10 : 0) + b.plankCoins + (b.built ? 20 - b.plankCoins : 0) + (b.pushed ? 2 : 0) + (b.activated ? 10 : 0)) / 42,
-    );
+    boatProgress = boatProgressRatio(w);
 
     const portalsLeft = requiredPortalIds().filter((id) => getStructure(w, id)?.destroyed !== true).length;
 
@@ -584,6 +696,26 @@ export class GameEngine {
       tired: w.player.tiredTimer > 0,
       bagWarning: w.bagCap > 0 && w.bag / w.bagCap >= TUNING.sceneInteraction.purseWarningRatio,
       settings: { ...w.settings },
+      marrow: w.player.marrow,
+      marrowCap: MARROW.cap,
+      vaultMarrow: w.vault.marrow,
+      mountType: w.player.mountType,
+      mountName: mountSpec(w.player.mountType).name,
+      mountSkillReady:
+        w.player.skillCooldown <= 0 && w.player.stamina >= mountSpec(w.player.mountType).skillStaminaCost,
+      carryingHermit: w.player.carryingHermitId
+        ? getHermit(w, w.player.carryingHermitId)?.kind ?? null
+        : null,
+      veinsActive: activeVeinCount(w),
+      veinsTotal: w.spiritVeins.length,
+      veinsTeleportReady:
+        hasGreatCirculation(w) && w.player.teleportCooldown <= 0 && w.bag >= 1,
+      daoFoundation: w.daoFoundation,
+      tribulationActive: w.tribulation.active,
+      tribulationTier: w.tribulation.tier,
+      tribulationRemaining: Math.max(0, Math.ceil(w.tribulation.total - w.tribulation.timer)),
+      tribulationOverlap: w.tribulation.overlapBloodMoon,
+      siegeUnits: w.siegeUnits.filter((u) => u.state !== 'destroyed').length,
     };
   }
 
@@ -624,6 +756,20 @@ export class GameEngine {
       s.settings.screenShake ? 1 : 0,
       s.settings.bloodFlash ? 1 : 0,
       s.settings.largePrompts ? 1 : 0,
+      s.settings.gamepadVibration ? 1 : 0,
+      s.marrow,
+      s.vaultMarrow,
+      s.mountType,
+      s.mountSkillReady ? 1 : 0,
+      s.veinsActive,
+      s.veinsTotal,
+      s.veinsTeleportReady ? 1 : 0,
+      s.daoFoundation ? 1 : 0,
+      s.tribulationActive ? 1 : 0,
+      s.tribulationTier,
+      s.tribulationRemaining,
+      s.siegeUnits,
+      s.carryingHermit ?? '',
     ].join(',');
   }
 }

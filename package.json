@@ -1,8 +1,8 @@
 {
   "name": "lingmai-two-sovereigns",
   "private": true,
-  "version": "0.2.0",
-  "description": "灵脉双尊 · 青云初境 (Spirit Vein: Two Sovereigns) v0.2 体验精雕",
+  "version": "0.3.0",
+  "description": "灵脉双尊 · 青云初境 (Spirit Vein: Two Sovereigns) v0.3 灵脉深耕",
   "type": "module",
   "license": "MIT",
   "engines": {
@@ -10,11 +10,12 @@
   },
   "scripts": {
     "dev": "vite",
-    "build": "tsc --noEmit && vite build",
+    "build": "node scripts/build.mjs",
     "typecheck": "tsc --noEmit",
     "preview": "vite preview",
     "sim": "node scripts/run-sim.mjs simulate",
     "sim:02": "node scripts/run-sim.mjs simulate02",
+    "sim:03": "node scripts/run-sim.mjs simulate03",
     "sim:tsx": "tsx scripts/simulate.ts"
   },
   "dependencies": {

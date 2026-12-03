@@ -4,7 +4,7 @@
  */
 import { TUNING } from '../config/tuning';
 
-export type Action = 'left' | 'right' | 'run' | 'down' | 'up' | 'pause' | 'confirm';
+export type Action = 'left' | 'right' | 'run' | 'down' | 'up' | 'pause' | 'confirm' | 'teleport';
 
 const KEY_MAP: Record<string, Action> = {
   KeyA: 'left',
@@ -18,6 +18,7 @@ const KEY_MAP: Record<string, Action> = {
   Space: 'down',
   KeyW: 'up',
   ArrowUp: 'up',
+  KeyT: 'teleport',
   Escape: 'pause',
   KeyP: 'pause',
   Enter: 'confirm',
@@ -29,6 +30,7 @@ interface GamepadMapping {
   run: boolean;
   down: boolean;
   up: boolean;
+  teleport: boolean;
 }
 
 export class InputManager {
@@ -46,8 +48,11 @@ export class InputManager {
     run: false,
     down: false,
     up: false,
+    teleport: false,
   };
   private gamepadPauseEdge = false;
+  /** v0.3：暂停菜单可关闭手柄震动 */
+  vibrationEnabled = true;
 
   private onKeyDown = (e: KeyboardEvent): void => {
     const action = KEY_MAP[e.code];
@@ -77,7 +82,7 @@ export class InputManager {
     this.virtualDown.clear();
     this.virtualPressed.clear();
     this.virtualReleased.clear();
-    this.gamepadPrev = { left: false, right: false, run: false, down: false, up: false };
+    this.gamepadPrev = { left: false, right: false, run: false, down: false, up: false, teleport: false };
   };
 
   attach(): void {
@@ -99,8 +104,21 @@ export class InputManager {
     const pad = pads && pads.length > 0 ? pads[0] : null;
     this.gamepadValid = !!pad && pad.connected;
     if (!pad) {
-      if (this.gamepadPrev.left || this.gamepadPrev.right || this.gamepadPrev.down || this.gamepadPrev.up) {
-        this.applyGamepad({ left: false, right: false, run: false, down: false, up: false });
+      if (
+        this.gamepadPrev.left ||
+        this.gamepadPrev.right ||
+        this.gamepadPrev.down ||
+        this.gamepadPrev.up ||
+        this.gamepadPrev.teleport
+      ) {
+        this.applyGamepad({
+          left: false,
+          right: false,
+          run: false,
+          down: false,
+          up: false,
+          teleport: false,
+        });
       }
       return;
     }
@@ -113,11 +131,12 @@ export class InputManager {
       !!pad.buttons[4]?.pressed ||
       !!pad.buttons[5]?.pressed ||
       Math.abs(axis) > TUNING.inputFeel.gamepadSprintStickThreshold;
-    // A / Cross 投石；X / Square 神驹踏云
+    // A / Cross 投石；X / Square 灵兽神通；Y / Triangle 灵脉传送
     const down = !!pad.buttons[0]?.pressed || !!pad.buttons[13]?.pressed;
     const up = !!pad.buttons[2]?.pressed;
+    const teleport = !!pad.buttons[3]?.pressed;
 
-    this.applyGamepad({ left, right, run, down, up });
+    this.applyGamepad({ left, right, run, down, up, teleport });
 
     const start = pad.buttons[9];
     if (start && start.pressed && !this.gamepadStartPrev) this.gamepadPauseEdge = true;
@@ -133,6 +152,7 @@ export class InputManager {
       ['run', this.gamepadPrev.run, next.run],
       ['down', this.gamepadPrev.down, next.down],
       ['up', this.gamepadPrev.up, next.up],
+      ['teleport', this.gamepadPrev.teleport, next.teleport],
     ];
     for (const [action, prev, cur] of map) {
       if (cur && !prev) {
@@ -175,8 +195,9 @@ export class InputManager {
     return this.gamepadValid;
   }
 
-  /** Dual-Rumble：投满槽位轻震、金符/金印强震 */
+  /** Dual-Rumble：投满槽位轻震、金符/金印强震；可在暂停菜单关闭 */
   vibrate(strong: number, durationMs: number): void {
+    if (!this.vibrationEnabled) return;
     const pads = typeof navigator !== 'undefined' && navigator.getGamepads ? navigator.getGamepads() : [];
     const pad = pads && pads.length > 0 ? pads[0] : null;
     const actuator = pad?.vibrationActuator as

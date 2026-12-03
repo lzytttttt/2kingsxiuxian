@@ -28,7 +28,8 @@ for (const file of ['level1_config.json', 'assets_manifest.json', 'tuning_params
 }
 
 const target = process.argv[2] ?? 'simulate';
-execFileSync(process.execPath, [resolve(simOut, 'scripts', `${target}.js`)], {
+const extra = process.argv.slice(3);
+execFileSync(process.execPath, [resolve(simOut, 'scripts', `${target}.js`), ...extra], {
   cwd: root,
   stdio: 'inherit',
 });

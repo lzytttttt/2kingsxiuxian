@@ -1,8 +1,8 @@
 import { VIEW } from '../../config/balance';
 import { TUNING } from '../../config/tuning';
 import type { EventBus } from '../EventBus';
-import type { Disciple, Enemy, Projectile, ToolKind, Wildlife, World } from '../types';
-import { spawnCoin, spawnTool, spawnVfx } from '../WorldState';
+import type { DamageSource, Disciple, Enemy, Projectile, ToolKind, Wildlife, World } from '../types';
+import { spawnCoin, spawnMarrowDrop, spawnTool, spawnVfx } from '../WorldState';
 
 const ROLE_TOOL: Partial<Record<Disciple['role'], ToolKind>> = {
   archer: 'sword',
@@ -26,9 +26,21 @@ export function damageWildlife(world: World, w: Wildlife, dmg: number, bus: Even
   }
 }
 
-export function damageEnemy(world: World, e: Enemy, dmg: number, bus: EventBus): void {
+/** 伤害来源影响镇狱魔将的正面减伤：仅远程投射物被减免 40% */
+export function damageEnemy(
+  world: World,
+  e: Enemy,
+  dmg: number,
+  bus: EventBus,
+  source: DamageSource = 'melee',
+): void {
   if (e.gone) return;
-  e.hp -= dmg;
+  let final = dmg;
+  if (e.type === 'crusher' && source === 'projectile' && e.armorReduction > 0) {
+    final = dmg * (1 - e.armorReduction);
+    spawnVfx(world, 'spark', e.x, VIEW.groundY - 26, { color: '#9CA3AF', life: 0.28, size: 2 });
+  }
+  e.hp -= final;
   e.flash = TUNING.cameraAndJuice.hitFlashDurationMs / 1000;
   spawnVfx(world, 'blood', e.x, e.flying ? VIEW.groundY - 95 : VIEW.groundY - 14, {
     color: '#FF2A4B',
@@ -76,6 +88,28 @@ export function killEnemy(world: World, e: Enemy, bus: EventBus): void {
     e.carryingCoins = 0;
   }
 
+  // v0.3：夺回被魔物抢走的极品灵髓
+  if (e.carryingMarrow > 0) {
+    for (let i = 0; i < e.carryingMarrow; i++) {
+      spawnMarrowDrop(world, e.x + (Math.random() - 0.5) * 10, VIEW.groundY - 26);
+    }
+    e.carryingMarrow = 0;
+    bus.toast('夺回被魔物抢走的极品灵髓', 'good');
+  }
+
+  // v0.3：营救被摄魂魔蝠抓走的隐士
+  if (e.grabHermitId !== null) {
+    const hermit = world.hermits.find((h) => h.id === e.grabHermitId);
+    if (hermit) {
+      hermit.state = 'wandering';
+      hermit.x = e.x;
+      hermit.y = VIEW.groundY;
+      bus.toast('隐士自魔爪脱困，速去接应', 'warn');
+      spawnVfx(world, 'ring', e.x, VIEW.groundY - 20, { color: '#E9C46A', life: 0.8, size: 7 });
+    }
+    e.grabHermitId = null;
+  }
+
   if (e.carryingCrown) {
     e.carryingCrown = false;
     const c = world.crown;
@@ -102,9 +136,27 @@ export function killEnemy(world: World, e: Enemy, bus: EventBus): void {
   }
 }
 
-/** 弟子被魔物击中：掉法器 → 退化为外门杂役 */
+/** 弟子被魔物击中：先吃护罩/护体灵丹，再掉法器 → 退化为外门杂役 */
 export function hitDisciple(world: World, d: Disciple, dmg: number, bus: EventBus): void {
   if (d.gone) return;
+
+  // v0.3 玄水护罩
+  if (d.shieldHp > 0 && d.shieldTimer > 0) {
+    const absorbed = Math.min(d.shieldHp, dmg);
+    d.shieldHp -= absorbed;
+    dmg -= absorbed;
+    spawnVfx(world, 'shield', d.x, VIEW.groundY - 18, { color: '#7CE8D8', life: 0.3, size: 4 });
+    if (dmg <= 0) return;
+  }
+
+  // v0.3 护体灵丹：抵挡一次缴械 / 击倒
+  if (d.pillBuff) {
+    d.pillBuff = false;
+    spawnVfx(world, 'heal', d.x, VIEW.groundY - 22, { color: '#FFB86B', life: 0.6, size: 4 });
+    bus.sfx('hit', d.x);
+    bus.toast('护体灵丹碎裂，弟子免于被缴械', 'good');
+    return;
+  }
 
   if (d.role === 'knight') {
     if (d.carry > 0) {
@@ -191,6 +243,8 @@ export function fireSword(
     targetId,
     splash: 0,
     anim: 0,
+    pierce: 0,
+    source: 'projectile',
   };
   world.projectiles.push(p);
   world.vfx.push({
@@ -227,9 +281,27 @@ export function updateProjectiles(world: World, dt: number, bus: EventBus): void
     const dx = p.tx - p.x;
     const dy = p.ty - p.y;
     const dist = Math.hypot(dx, dy);
-    if (dist < 10) {
+    if (dist < (p.kind === 'siege' ? 14 : 10)) {
+      if (p.kind === 'siege') {
+        // 重箭穿透：落点 55px 内至多 3 名魔物，对噬灵魔母 1.5×
+        const hitList = world.enemies
+          .filter((e) => !e.gone && Math.abs(e.x - p.tx) <= p.splash)
+          .sort((a, b) => Math.abs(a.x - p.tx) - Math.abs(b.x - p.tx))
+          .slice(0, Math.max(1, p.pierce));
+        for (const e of hitList) {
+          damageEnemy(world, e, p.damage * (e.type === 'breeder' ? 1.5 : 1), bus, 'siege');
+          spawnVfx(world, 'spark', e.x, e.flying ? VIEW.groundY - 90 : VIEW.groundY - 20, {
+            color: '#E9C46A',
+            life: 0.35,
+            size: 3,
+          });
+        }
+        spawnVfx(world, 'ring', p.tx, p.ty, { color: '#E9C46A', life: 0.5, size: 8 });
+        world.projectiles.splice(i, 1);
+        continue;
+      }
       if (enemy) {
-        damageEnemy(world, enemy, p.damage, bus);
+        damageEnemy(world, enemy, p.damage, bus, 'projectile');
         // 飞剑命中：6px 击退 + 2 颗紫黑碎屑
         enemy.x += Math.sign(p.vx || 1) * 6;
         for (let k = 0; k < 2; k++) {
@@ -248,7 +320,7 @@ export function updateProjectiles(world: World, dt: number, bus: EventBus): void
       world.projectiles.splice(i, 1);
       continue;
     }
-    const speed = 430;
+    const speed = p.kind === 'siege' ? 300 : 430;
     p.x += (dx / Math.max(1, dist)) * speed * dt;
     p.y += (dy / Math.max(1, dist)) * speed * dt;
     p.vx = dx;

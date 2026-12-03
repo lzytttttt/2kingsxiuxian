@@ -1,8 +1,9 @@
-import { DISCIPLE, FARM, VIEW } from '../../config/balance';
+import { DISCIPLE, FARM, SIEGE, VEIN, VIEW } from '../../config/balance';
 import { TUNING } from '../../config/tuning';
 import type { EventBus } from '../EventBus';
 import type { Disciple, Structure, ToolItem, World } from '../types';
 import {
+  activeVeinCount,
   builtWalls,
   getStructure,
   makeWildlife,
@@ -197,7 +198,11 @@ export function updateDisciples(world: World, dt: number, bus: EventBus): void {
   const shrineActive = world.structures.some((s) => s.kind === 'shrine' && s.active);
   const seasonWinter = world.time.season === 'winter';
 
-  if (world.time.phase === 'dusk' || world.time.phase === 'night') {
+  if (
+    world.time.phase === 'dusk' ||
+    world.time.phase === 'night' ||
+    world.tribulation.active
+  ) {
     ensureNightPosts(world, bus);
   }
 
@@ -364,7 +369,7 @@ function updatePeasant(world: World, d: Disciple, dt: number, bus: EventBus): vo
 
 // ────────────────────────────── 阵修任务板 ──────────────────────────────
 
-type BuilderTaskKind = 'repair' | 'build' | 'boatBuild' | 'boatPush' | 'chop';
+type BuilderTaskKind = 'repair' | 'build' | 'boatBuild' | 'boatPush' | 'chop' | 'vein' | 'siege';
 
 interface BuilderTask {
   key: string;
@@ -428,8 +433,7 @@ function pickBuilderTask(world: World, d: Disciple): BuilderTask | null {
   }
 
   // 2) 灵舟营造 / 推舟
-  const boat = world.boat;
-  const boatOutside = isOutsideWall(world, boat.x);
+  const boat = world.boat;  const boatOutside = isOutsideWall(world, boat.x);
   const boatBlocked = (night && boatOutside && gateLocked(world, sideOf(boat.x))) || (late && boatOutside);
   if (!boatBlocked) {
     if (boat.buildTime > 0) {
@@ -463,6 +467,48 @@ function pickBuilderTask(world: World, d: Disciple): BuilderTask | null {
         Math.abs(stationX - d.x),
       );
     }
+  }
+
+  // 2.5) 聚灵阵眼施工（最高优先级，阵修 2 人）
+  const veinRule = weights.buildWallOrTower;
+  for (const vein of world.spiritVeins) {
+    if (vein.state !== 'building') continue;
+    const outside = isOutsideWall(world, vein.x);
+    if (late && outside) continue;
+    if (night && outside && gateLocked(world, sideOf(vein.x))) continue;
+    const stationX = vein.x + (d.id % 2 === 0 ? 18 : -18);
+    consider(
+      {
+        key: `vein:${vein.id}`,
+        kind: 'vein',
+        targetId: `vein:${vein.id}`,
+        targetX: vein.x,
+        stationX,
+        treeId: null,
+      },
+      92,
+      2,
+      Math.abs(stationX - d.x),
+    );
+  }
+
+  // 2.6) 破阵弩车推送（2 名阵修随车）
+  for (const unit of world.siegeUnits) {
+    if (unit.state === 'destroyed') continue;
+    const stationX = unit.x - unit.side * 24;
+    consider(
+      {
+        key: `siege:${unit.id}`,
+        kind: 'siege',
+        targetId: unit.id,
+        targetX: unit.x,
+        stationX,
+        treeId: null,
+      },
+      veinRule.weight - 3,
+      SIEGE.maxPerSide + 1,
+      Math.abs(stationX - d.x),
+    );
   }
 
   // 3) 阵墙 / 哨台 / 主殿营造；4) 灵田 / 工坊营造
@@ -518,12 +564,68 @@ function pickBuilderTask(world: World, d: Disciple): BuilderTask | null {
   return candidates[0]!.task;
 }
 
+/**
+ * v0.3 AI 任务板分帧：默认 10Hz 重评估，按 id 错峰；
+ * 缓存任务在目标消失/完成后立即失效，保持行为与原逐帧版本一致。
+ */
+const builderTaskCache = new WeakMap<World, Map<number, { task: BuilderTask | null; at: number }>>();
+
+function cacheFor(world: World): Map<number, { task: BuilderTask | null; at: number }> {
+  let cache = builderTaskCache.get(world);
+  if (!cache) {
+    cache = new Map();
+    builderTaskCache.set(world, cache);
+  }
+  return cache;
+}
+
+function taskStillValid(world: World, task: BuilderTask): boolean {
+  const key = task.key;
+  if (key.startsWith('vein:')) {
+    const id = key.slice(5);
+    return world.spiritVeins.some((v) => v.id === id && v.state === 'building');
+  }
+  if (key.startsWith('siege:')) {
+    const id = key.slice(6);
+    return world.siegeUnits.some((u) => u.id === id && u.state !== 'destroyed');
+  }
+  if (key.startsWith('repair:')) {
+    const s = getStructure(world, key.slice(7));
+    return !!s && s.hp > 0 && s.hp < s.maxHp;
+  }
+  if (key.startsWith('build:')) {
+    const s = getStructure(world, key.slice(6));
+    return !!s && s.buildTime > 0;
+  }
+  if (key.startsWith('chop:')) {
+    const tree = world.trees.find((t) => t.id === Number(key.slice(5)));
+    return !!tree && !tree.chopped && tree.marked;
+  }
+  if (key === 'boat:build') return world.boat.buildTime > 0;
+  if (key === 'boat:push') return world.boat.pushed && !world.boat.atDock;
+  return true;
+}
+
+function pickBuilderTaskThrottled(world: World, d: Disciple): BuilderTask | null {
+  const now = world.elapsed;
+  const interval = 0.1 + (d.id % 6) * 0.012;
+  const cache = cacheFor(world);
+  const cached = cache.get(d.id);
+  if (cached && now - cached.at < interval) {
+    if (cached.task === null) return null;
+    if (taskStillValid(world, cached.task)) return cached.task;
+  }
+  const task = pickBuilderTask(world, d);
+  cache.set(d.id, { task, at: now });
+  return task;
+}
+
 function updateBuilder(world: World, d: Disciple, dt: number, bus: EventBus): void {
   const speed = roleSpeed(world, 'builder');
   if (tryRetreat(world, d, dt, speed)) return;
   if (fleeCheck(world, d, dt, speed)) return;
 
-  const task = pickBuilderTask(world, d);
+  const task = pickBuilderTaskThrottled(world, d);
   if (!task) {
     d.taskKey = '';
     d.task = null;
@@ -549,7 +651,17 @@ function updateBuilder(world: World, d: Disciple, dt: number, bus: EventBus): vo
   d.targetId = task.targetId;
   d.targetX = task.stationX;
   d.task =
-    task.kind === 'repair' ? 'repair' : task.kind === 'chop' ? 'chop' : task.kind === 'build' ? 'build' : 'boat';
+    task.kind === 'repair'
+      ? 'repair'
+      : task.kind === 'chop'
+        ? 'chop'
+        : task.kind === 'build'
+          ? 'build'
+          : task.kind === 'vein'
+            ? 'vein'
+            : task.kind === 'siege'
+              ? 'siege'
+              : 'boat';
 
   if (Math.abs(d.x - task.stationX) > 6) {
     setState(d, 'walk');
@@ -577,6 +689,16 @@ function updateBuilder(world: World, d: Disciple, dt: number, bus: EventBus): vo
       setState(d, 'push');
       d.vx = 0;
       d.anim += dt * 8;
+      break;
+    case 'vein':
+      setState(d, 'build');
+      d.vx = 0;
+      d.anim += dt * 10;
+      break;
+    case 'siege':
+      setState(d, 'push');
+      d.vx = 0;
+      d.anim += dt * 7;
       break;
     case 'chop': {
       setState(d, 'chop');
@@ -730,7 +852,8 @@ function archerRange(world: World, d: Disciple): number {
 
 function shoot(world: World, d: Disciple, targetX: number, targetY: number, targetId: number, bus: EventBus): void {
   const y = d.towerId ? VIEW.groundY - 44 : VIEW.groundY - 18;
-  fireSword(world, d.x, y, targetId, 12, targetX, targetY, d.id);
+  const dmg = 12 * (world.daoFoundation ? 1.25 : 1);
+  fireSword(world, d.x, y, targetId, dmg, targetX, targetY, d.id);
   const shrine = world.structures.some((s) => s.kind === 'shrine' && s.active);
   d.cooldown = DISCIPLE.shootInterval / (shrine ? 1.15 : 1);
   bus.sfx('sword', d.x);
@@ -751,7 +874,10 @@ function updateArcher(
   const speed = roleSpeed(world, 'archer');
   if (tryRetreat(world, d, dt, speed)) return;
 
-  const night = world.time.phase === 'night' || world.time.phase === 'dusk';
+  const night =
+    world.time.phase === 'night' ||
+    world.time.phase === 'dusk' ||
+    world.tribulation.active;
   const range = archerRange(world, d);
 
   if (night) {
@@ -765,7 +891,7 @@ function updateArcher(
       setState(d, 'station');
       d.vx = 0;
     }
-    const enemy = nearestEnemyAny(world, d.x, range);
+    const enemy = d.cooldown <= 0.2 ? nearestEnemyAny(world, d.x, range) : null;
     if (enemy && d.cooldown <= 0) {
       const ey = enemy.flying ? VIEW.groundY - 95 : VIEW.groundY - 10;
       shoot(world, d, enemy.x, ey, enemy.id, bus);
@@ -874,7 +1000,7 @@ function updateSquadMember(world: World, d: Disciple, dt: number, bus: EventBus)
       d.vx = 0;
     }
     const range = archerRange(world, d);
-    const enemy = nearestEnemyAny(world, d.x, range);
+    const enemy = d.cooldown <= 0.2 ? nearestEnemyAny(world, d.x, range) : null;
     if (d.cooldown <= 0) {
       if (enemy && Math.abs(enemy.x - d.x) < range) {
         const ey = enemy.flying ? VIEW.groundY - 95 : VIEW.groundY - 10;
@@ -936,7 +1062,10 @@ function updateKnight(world: World, d: Disciple, dt: number, bus: EventBus): voi
   }
   const speed = roleSpeed(world, 'knight');
   if (tryRetreat(world, d, dt, speed)) return;
-  const night = world.time.phase === 'night' || world.time.phase === 'dusk';
+  const night =
+    world.time.phase === 'night' ||
+    world.time.phase === 'dusk' ||
+    world.tribulation.active;
 
   if (!night && d.carry < 5) {
     for (const c of world.coins) {
@@ -1041,7 +1170,9 @@ function updateFarmer(world: World, d: Disciple, dt: number, bus: EventBus, wint
   setState(d, 'work');
   d.anim += dt * 6;
   d.work += dt;
-  if (d.work >= FARM.harvestTime) {
+  // v0.3 灵脉共鸣：一处及以上阵眼使灵田生长速度 +15%
+  const veinGrowth = activeVeinCount(world) >= 1 ? 1 + VEIN.resonanceFarmBonus : 1;
+  if (d.work >= FARM.harvestTime / veinGrowth) {
     d.work = 0;
     const yieldN = Math.round((FARM.yields[farm.level] ?? 3) * saplingBonus(world, farm));
     d.carry = Math.min(10, d.carry + yieldN);

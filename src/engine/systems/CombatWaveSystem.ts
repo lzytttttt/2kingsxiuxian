@@ -2,9 +2,10 @@ import { DAY, ENEMY, THREAT, VIEW } from '../../config/balance';
 import type { EventBus } from '../EventBus';
 import type { Enemy, EnemyType, Structure, World } from '../types';
 import { getStructure, makeEnemy, nearestDisciple, spawnVfx } from '../WorldState';
-import { damageStructure } from './BuildingSystem';
+import { damageStructure } from './DamageSystem';
 import { hitDisciple } from './CombatCore';
 import { hurtPlayer } from './PlayerSystem';
+import { bloodMoonMultiplier, currentThreat } from './TribulationSystem';
 
 const MAX_ENEMIES = 64;
 
@@ -103,15 +104,12 @@ export function beginNight(world: World, bus: EventBus): void {
   }
 
   const day = world.time.day;
-  const base =
-    day === 1
-      ? 4
-      : Math.floor(
-          THREAT.base + THREAT.perDay * day + THREAT.perPortal * world.stats.portalsDestroyed,
-        );
-  const mult = n.bloodMoon ? THREAT.bloodMoonMultiplier : 1;
-  const budgetWest = Math.floor(base * mult);
-  const budgetEast = Math.floor(base * mult);
+  // v0.3 分段温和曲线；血月按轮次 1.75 / 2.0 / 2.25 递进
+  const base = currentThreat(world);
+  const mult = n.bloodMoon ? bloodMoonMultiplier(world) : 1;
+  const total = day === 1 ? 4 : Math.floor(base * mult);
+  const budgetWest = total;
+  const budgetEast = total;
 
   n.westBudget = budgetWest;
   n.eastBudget = portalSidePositions(world, 1).length > 0 ? budgetEast : 0;
@@ -129,9 +127,11 @@ export function beginNight(world: World, bus: EventBus): void {
     n.eastBudget = 1;
   }
 
+  if (n.bloodMoon) world.bloodMoonCount += 1;
+
   bus.toast(
     n.bloodMoon
-      ? '血煞天劫夜 · 魔潮强度翻倍！'
+      ? `血煞天劫夜 · 魔潮强度 ${budgetWest}（第 ${world.bloodMoonCount} 轮）`
       : `今夜魔潮强度 ${budgetWest}（东侧 ${n.eastBudget}）`,
     n.bloodMoon ? 'bad' : 'warn',
   );
@@ -142,6 +142,8 @@ function pickType(world: World, budget: number): EnemyType | null {
   const opts: { type: EnemyType; weight: number }[] = [{ type: 'greedling', weight: 1 }];
   if (day >= THREAT.maskedUnlockDay) opts.push({ type: 'masked', weight: 3 });
   if (day >= THREAT.floaterUnlockDay) opts.push({ type: 'floater', weight: 6 });
+  if (day >= THREAT.breederUnlockDay) opts.push({ type: 'breeder', weight: 14 });
+  if (day >= THREAT.crusherUnlockDay) opts.push({ type: 'crusher', weight: 12 });
   const affordable = opts.filter((o) => o.weight <= budget);
   if (affordable.length === 0) return null;
   const total = affordable.reduce((sum, o) => sum + (o.weight === 1 ? 3 : 1), 0);
@@ -238,9 +240,30 @@ function fleeToPortal(world: World, e: Enemy, dt: number, speed: number): void {
       triggerDefeat(world, e);
       return;
     }
+    if (e.grabHermitId !== null) {
+      const hermit = world.hermits.find((h) => h.id === e.grabHermitId);
+      if (hermit) {
+        hermit.state = 'captured';
+        hermit.x = hermit.hutX;
+        hermit.y = VIEW.groundY;
+        e.grabHermitId = null;
+        world.toasts.push({
+          id: world.nextId++,
+          text: '隐士被掳入魔渊，本局失去该高人',
+          kind: 'bad',
+          ttl: 5,
+          maxTtl: 5,
+        });
+        if (world.toasts.length > 5) world.toasts.shift();
+      }
+    }
     if (e.carryingCoins > 0) {
       spawnVfx(world, 'dust', e.x, VIEW.groundY - 10, { color: '#2B1438', life: 0.4, size: 2 });
       e.carryingCoins = 0;
+    }
+    if (e.carryingMarrow > 0) {
+      e.carryingMarrow = 0;
+      spawnVfx(world, 'dust', e.x, VIEW.groundY - 10, { color: '#5B2C6F', life: 0.5, size: 3 });
     }
     e.gone = true;
   }
@@ -279,6 +302,34 @@ function attackPlayer(world: World, e: Enemy, bus: EventBus): void {
 function updateFloater(world: World, e: Enemy, dt: number, bus: EventBus): void {
   const speed = ENEMY.floater.speed;
 
+  // v0.3：抓走马背上的隐士
+  if (e.grabHermitId !== null) {
+    const hermit = world.hermits.find((h) => h.id === e.grabHermitId);
+    if (!hermit) {
+      e.grabHermitId = null;
+      e.state = 'march';
+      return;
+    }
+    const dir = Math.sign(e.fromX - e.x) || 1;
+    e.facing = dir > 0 ? 1 : -1;
+    e.x += dir * speed * 0.85 * dt;
+    e.y = VIEW.groundY - 82 + Math.sin(world.elapsed * 3) * 4;
+    hermit.state = 'captured';
+    hermit.x = e.x;
+    hermit.y = e.y + 4;
+    e.state = 'carry';
+    e.anim += dt * 9;
+    if (Math.abs(e.x - e.fromX) < 34) {
+      hermit.state = 'captured';
+      hermit.x = hermit.hutX;
+      hermit.y = VIEW.groundY;
+      e.grabHermitId = null;
+      e.gone = true;
+      bus.toast('摄魂魔蝠将隐士掳入魔渊', 'bad');
+    }
+    return;
+  }
+
   if (e.grabTargetId !== null) {
     const d = world.disciples.find((x) => x.id === e.grabTargetId);
     if (!d || d.gone) {
@@ -302,6 +353,28 @@ function updateFloater(world: World, e: Enemy, dt: number, bus: EventBus): void 
       e.grabTargetId = null;
       e.gone = true;
       bus.toast('摄魂魔蝠将弟子掳入魔渊', 'bad');
+    }
+    return;
+  }
+
+  // v0.3：优先抢夺掌门护送的隐士
+  const carriedHermit = world.hermits.find(
+    (h) => h.id === world.player.carryingHermitId && h.state === 'riding',
+  );
+  e.y = VIEW.groundY - 80 + Math.sin(world.elapsed * 2.4 + e.id) * 6;
+  if (carriedHermit) {
+    moveToward(e, world.player.x, speed, dt);
+    e.state = 'grab';
+    if (Math.abs(e.x - world.player.x) < 16) {
+      e.grabHermitId = carriedHermit.id;
+      carriedHermit.state = 'captured';
+      carriedHermit.x = e.x;
+      world.player.carryingHermitId = null;
+      e.stateTime = 0;
+      bus.sfx('hurt', e.x);
+      bus.shake(2.0);
+      bus.toast('摄魂魔蝠抓走了隐士！截杀魔蝠可营救', 'bad');
+      spawnVfx(world, 'spark', e.x, e.y, { color: '#6B1D3B', life: 0.5, size: 4 });
     }
     return;
   }
@@ -347,10 +420,94 @@ function busySquadsLocal(world: World): void {
   }
 }
 
+function findMarrowDrop(world: World, x: number, radius: number) {
+  let best: World['marrowDrops'][number] | null = null;
+  let bestDist = radius;
+  for (const d of world.marrowDrops) {
+    if (d.claimedBy !== null || !d.settled) continue;
+    const dist = Math.abs(d.x - x);
+    if (dist < bestDist) {
+      best = d;
+      bestDist = dist;
+    }
+  }
+  return best;
+}
+
+/** v0.3 噬灵魔母：每 7s 产 2 只小妖 */
+function updateBreeder(world: World, e: Enemy, dt: number, bus: EventBus): void {
+  e.spawnCooldown -= dt;
+  if (e.spawnCooldown > 0) return;
+  e.spawnCooldown = ENEMY.breeder.spawnInterval;
+  if (world.enemies.length > MAX_ENEMIES - 2) return;
+  for (let i = 0; i < ENEMY.breeder.spawnCount; i++) {
+    const spawn = makeEnemy(world, 'greedling', e.x + (i === 0 ? -14 : 14) + (Math.random() - 0.5) * 6);
+    spawn.fromX = e.fromX;
+    spawn.state = 'march';
+    spawn.attackCooldown = 0.5;
+    spawnVfx(world, 'spark', spawn.x, VIEW.groundY - 12, {
+      color: '#6B1D3B',
+      life: 0.6,
+      size: 3,
+    });
+  }
+  spawnVfx(world, 'ring', e.x, VIEW.groundY - 18, { color: '#7A3B8F', life: 0.7, size: 8 });
+  bus.sfx('spawn', e.x);
+}
+
+/** v0.3 镇狱魔将：蓄力冲锋撞墙并震落守军 */
+function updateCrusherCharge(world: World, e: Enemy, dt: number, bus: EventBus): boolean {
+  if (e.state !== 'charge') return false;
+  const dir = Math.sign(e.targetX - e.x) || 1;
+  e.facing = dir > 0 ? 1 : -1;
+  e.x += dir * ENEMY.crusher.chargeSpeed * dt;
+  e.anim += dt * 14;
+  const hitWall =
+    Math.abs(e.targetX - e.x) < 16 ||
+    world.structures.some(
+      (s) => s.kind === 'wall' && s.level > 0 && s.hp > 0 && Math.abs(s.x - e.x) < 26,
+    ) ||
+    e.stateTime > 2.4;
+  if (!hitWall) return true;
+
+  const wall = world.structures.find(
+    (s) => s.kind === 'wall' && s.level > 0 && s.hp > 0 && Math.abs(s.x - e.x) < 40,
+  );
+  if (wall) {
+    damageStructure(world, wall, ENEMY.crusher.chargeDamage, bus);
+    let dismounted = 0;
+    for (const d of world.disciples) {
+      if (d.gone || !d.towerId) continue;
+      const tower = getStructure(world, d.towerId);
+      if (tower && Math.abs(tower.x - wall.x) < 120) {
+        d.towerId = null;
+        d.state = 'flee';
+        d.stateTime = 0;
+        d.targetX = d.x - Math.sign(wall.x) * 46;
+        dismounted += 1;
+      }
+    }
+    spawnVfx(world, 'ring', wall.x, VIEW.groundY - 20, { color: '#E63946', life: 0.8, size: 12 });
+    bus.shake(3.0);
+    bus.rumble(0.8, 220);
+    bus.toast(
+      `镇狱魔将撞阵：阵墙 -${ENEMY.crusher.chargeDamage}${dismounted > 0 ? `，${dismounted} 名御剑被震落` : ''}`,
+      'bad',
+    );
+  }
+  e.state = 'march';
+  e.stateTime = 0;
+  e.spawnCooldown = ENEMY.crusher.chargeInterval;
+  e.attackCooldown = 1.0;
+  return true;
+}
+
 export function updateEnemies(world: World, dt: number, bus: EventBus): void {
   const phase = world.time.phase;
+  const tribulation = world.tribulation.active;
   const isNight = phase === 'night';
-  const isDay = phase === 'day' || phase === 'dawn';
+  // 劫潮期间即使白昼，魔物也持续围攻
+  const hostile = isNight || tribulation;
 
   updatePortalThreats(world, dt, bus);
   if (isNight) spawnTick(world, dt);
@@ -364,22 +521,31 @@ export function updateEnemies(world: World, dt: number, bus: EventBus): void {
     e.anim += dt;
     if (e.flash > 0) e.flash = Math.max(0, e.flash - dt);
     e.attackCooldown = Math.max(0, e.attackCooldown - dt);
+    if (e.type === 'crusher') e.spawnCooldown = Math.max(0, e.spawnCooldown - dt);
     const speed = ENEMY[e.type]?.speed ?? 80;
 
-    if (isDay) {
+    if (!hostile) {
       if (e.grabTargetId !== null) {
         const d = world.disciples.find((x) => x.id === e.grabTargetId);
         if (d && !d.gone) d.x = e.x;
       }
+      if (e.grabHermitId !== null) {
+        const hermit = world.hermits.find((h) => h.id === e.grabHermitId);
+        if (hermit) {
+          hermit.x = e.x;
+          hermit.y = e.y;
+        }
+      }
       fleeToPortal(world, e, dt, speed * 1.2);
       continue;
     }
-    if (!isNight) continue;
 
     if (e.flying) {
       updateFloater(world, e, dt, bus);
       continue;
     }
+
+    if (e.type === 'breeder') updateBreeder(world, e, dt, bus);
 
     // 夺印撤离
     if (e.carryingCrown) {
@@ -392,7 +558,7 @@ export function updateEnemies(world: World, dt: number, bus: EventBus): void {
       continue;
     }
 
-    if (e.carryingCoins > 0) {
+    if (e.carryingCoins > 0 || e.carryingMarrow > 0) {
       fleeToPortal(world, e, dt, speed * 1.1);
       continue;
     }
@@ -432,6 +598,24 @@ export function updateEnemies(world: World, dt: number, bus: EventBus): void {
       continue;
     }
 
+    // v0.3：抢夺极品灵髓
+    const marrow = findMarrowDrop(world, e.x, 140);
+    if (marrow) {
+      if (Math.abs(marrow.x - e.x) < 9) {
+        e.carryingMarrow += 1;
+        marrow.claimedBy = e.id;
+        const idx = world.marrowDrops.indexOf(marrow);
+        if (idx >= 0) world.marrowDrops.splice(idx, 1);
+        e.state = 'steal';
+        e.stateTime = 0;
+        bus.toast('魔物抢走了极品灵髓！截杀可夺回', 'bad');
+        continue;
+      }
+      moveToward(e, marrow.x, speed, dt);
+      e.state = 'steal';
+      continue;
+    }
+
     // 攻击掌门
     const p = world.player;
     if (Math.abs(p.x - e.x) < 22) {
@@ -453,6 +637,24 @@ export function updateEnemies(world: World, dt: number, bus: EventBus): void {
       continue;
     }
 
+    // 镇狱魔将蓄力冲锋
+    if (e.type === 'crusher') {
+      if (updateCrusherCharge(world, e, dt, bus)) continue;
+      const ahead = findBlockingWall(world, e);
+      if (ahead && e.spawnCooldown <= 0 && Math.abs(ahead.x - e.x) < 250) {
+        const side = Math.sign(ahead.x) || 1;
+        e.state = 'charge';
+        e.stateTime = 0;
+        e.spawnCooldown = ENEMY.crusher.chargeInterval;
+        e.targetX = ahead.x + side * 16;
+        e.facing = Math.sign(e.targetX - e.x) > 0 ? 1 : -1;
+        spawnVfx(world, 'dust', e.x, VIEW.groundY - 6, { color: '#7A3B8F', life: 0.7, size: 6 });
+        bus.toast('镇狱魔将蓄力冲锋，注意守军被震落！', 'warn');
+        bus.sfx('hurt', e.x);
+        continue;
+      }
+    }
+
     // 攻击阵墙
     const wall = findBlockingWall(world, e);
     if (wall) {
@@ -466,6 +668,7 @@ export function updateEnemies(world: World, dt: number, bus: EventBus): void {
         if (e.attackCooldown <= 0) {
           damageStructure(world, wall, ENEMY[e.type]?.damage ?? 10, bus);
           e.attackCooldown = ENEMY[e.type]?.interval ?? 1.1;
+          if (e.type === 'breeder') bus.shake(1.2);
         }
       } else {
         moveToward(e, attackX, speed, dt);
@@ -490,7 +693,7 @@ export function updateEnemies(world: World, dt: number, bus: EventBus): void {
   world.enemies = world.enemies.filter((e) => !e.gone || e.stateTime < 1.2);
 }
 
-/** 黎明：残余魔物逃回魔渊 */
+/** 黎明：残余魔物逃回魔渊；被抓隐士脱困，灵髓掉落在地 */
 export function dawnRetreat(world: World): void {
   world.night.active = false;
   world.night.westBudget = 0;
@@ -499,6 +702,21 @@ export function dawnRetreat(world: World): void {
     if (e.gone) continue;
     e.state = 'flee';
     e.carryingCoins = 0;
+    if (e.carryingMarrow > 0) {
+      const drops = e.carryingMarrow;
+      e.carryingMarrow = 0;
+      for (let i = 0; i < drops; i++) {
+        world.marrowDrops.push({
+          id: world.nextId++,
+          x: e.x,
+          y: VIEW.groundY - 20,
+          vy: -40,
+          age: 0,
+          settled: false,
+          claimedBy: null,
+        });
+      }
+    }
     if (e.grabTargetId !== null) {
       const d = world.disciples.find((x) => x.id === e.grabTargetId);
       if (d && !d.gone) {
@@ -506,6 +724,15 @@ export function dawnRetreat(world: World): void {
         d.y = VIEW.groundY;
       }
       e.grabTargetId = null;
+    }
+    if (e.grabHermitId !== null) {
+      const hermit = world.hermits.find((h) => h.id === e.grabHermitId);
+      if (hermit && hermit.state === 'captured') {
+        hermit.state = 'wandering';
+        hermit.x = e.x;
+        hermit.y = VIEW.groundY;
+      }
+      e.grabHermitId = null;
     }
   }
 }

@@ -27,7 +27,10 @@ export type SfxName =
   | 'thunder'
   | 'talismanWave'
   | 'forge'
-  | 'rebalance';
+  | 'rebalance'
+  | 'spawn'
+  | 'crossbow'
+  | 'skill';
 
 export interface SfxEvent {
   type: 'sfx';

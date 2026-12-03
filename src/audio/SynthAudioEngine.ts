@@ -205,6 +205,19 @@ export class SynthAudioEngine {
       case 'rebalance':
         this.tone(523.25, 0.12, 'sine', 0.03 * atten, 659.25);
         break;
+      case 'spawn':
+        this.tone(110, 0.32, 'sawtooth', 0.05 * atten, 55);
+        this.noise(0.28, 0.05 * atten, 420, 0, 'lowpass');
+        break;
+      case 'crossbow':
+        this.noise(0.08, 0.06 * atten, 1800, 0, 'bandpass');
+        this.tone(160, 0.12, 'square', 0.04 * atten, 90);
+        break;
+      case 'skill':
+        [659.25, 880, 1174.66].forEach((f, i) =>
+          this.tone(f, 0.22, 'sine', 0.045 * atten, f * 1.02, i * 0.035),
+        );
+        break;
       default:
         break;
     }

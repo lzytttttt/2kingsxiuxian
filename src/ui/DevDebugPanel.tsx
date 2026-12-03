@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import type { GameEngine } from '../engine/GameEngine';
 import type { HudSnapshot } from '../engine/types';
-import { TUNING, TUNING_SLIDERS, resetTuning } from '../config/tuning';
+import { TUNING, TUNING_SLIDERS, hasStoredTuning, persistTuning, resetTuning } from '../config/tuning';
 
 interface Props {
   engine: GameEngine;
@@ -16,7 +16,7 @@ export function DevDebugPanel({ engine, snapshot, onClose }: Props) {
   return (
     <div className="debug-panel">
       <div className="debug-head">
-        <span>开发调试 · DEV · v0.2</span>
+        <span>开发调试 · DEV · v0.3</span>
         <button className="debug-close" onClick={onClose}>×</button>
       </div>
 
@@ -62,10 +62,34 @@ export function DevDebugPanel({ engine, snapshot, onClose }: Props) {
       </div>
 
       <div className="debug-section">
+        <div className="debug-label">v0.3 玩法捷径（QA）</div>
+        <div className="debug-row">
+          <button className="debug-btn" onClick={() => engine.debugGiveMarrow(2)}>赐灵髓 ×2</button>
+          <button className="debug-btn" onClick={() => engine.debugUnlockMounts()}>解锁三坐骑</button>
+        </div>
+        <div className="debug-row">
+          <button className="debug-btn" onClick={() => engine.debugActivateVein()}>激活灵脉</button>
+          <button className="debug-btn" onClick={() => engine.debugGoldenTribulation()}>金丹雷劫</button>
+        </div>
+        <div className="debug-row">
+          <button className="debug-btn" onClick={() => engine.debugUnlockDao()}>解锁道统</button>
+          <button className="debug-btn" onClick={() => engine.debugBuildSiege(-1)}>西弩车</button>
+          <button className="debug-btn" onClick={() => engine.debugBuildSiege(1)}>东弩车</button>
+        </div>
+        <div className="debug-row">
+          <button className="debug-btn" onClick={() => engine.debugSpawnEnemy('breeder')}>噬灵魔母</button>
+          <button className="debug-btn" onClick={() => engine.debugSpawnEnemy('crusher')}>镇狱魔将</button>
+        </div>
+      </div>
+
+      <div className="debug-section">
         <div className="debug-label">
-          手感热调（tuning_params_v0_2）
+          手感热调（v0.3 自动持久化）
           <button className="debug-mini" onClick={() => { resetTuning(); setTick((t) => t + 1); }}>重置</button>
           <button className="debug-mini" onClick={() => engine.exportTuning()}>导出</button>
+        </div>
+        <div className="debug-persist">
+          {hasStoredTuning() ? '已载入本地覆盖值（刷新保留）' : '使用 JSON 基线'}
         </div>
         <div className="debug-sliders">
           {TUNING_SLIDERS.map((spec) => {
@@ -82,6 +106,7 @@ export function DevDebugPanel({ engine, snapshot, onClose }: Props) {
                   value={value}
                   onChange={(e) => {
                     section[spec.key] = Number(e.target.value);
+                    persistTuning();
                     setTick((t) => t + 1);
                   }}
                 />
@@ -97,13 +122,16 @@ export function DevDebugPanel({ engine, snapshot, onClose }: Props) {
         <div><span>日 / 节气</span><b>{snapshot.day} / {snapshot.seasonName}</b></div>
         <div><span>主殿</span><b>Lv.{snapshot.hallLevel} {snapshot.hallLit ? '已燃' : '熄灭'}</b></div>
         <div><span>灵石</span><b>{snapshot.stones}/{snapshot.bagCap} · 库 {snapshot.bank}</b></div>
-        <div><span>耐力</span><b>{snapshot.stamina}/{snapshot.staminaMax}{snapshot.tired ? ' · 力竭' : ''}</b></div>
-        <div><span>实体</span><b>魔 {snapshot.enemiesAlive} · 弟 {Object.values(snapshot.disciples).reduce((a, b) => a + b, 0)}</b></div>
+        <div><span>灵髓</span><b>{snapshot.marrow}/{snapshot.marrowCap} · 阁 {snapshot.vaultMarrow}</b></div>
+        <div><span>灵兽</span><b>{snapshot.mountName} · {snapshot.mountSkillReady ? '神通就绪' : '冷却中'}</b></div>
+        <div><span>灵脉</span><b>{snapshot.veinsActive}/{snapshot.veinsTotal}{snapshot.veinsTeleportReady ? ' · 可传送' : ''}</b></div>
+        <div><span>道统</span><b>{snapshot.daoFoundation ? '金丹' : '未成'}{snapshot.tribulationActive ? ` · 雷劫 ${snapshot.tribulationRemaining}s` : ''}</b></div>
+        <div><span>实体</span><b>魔 {snapshot.enemiesAlive} · 弟 {Object.values(snapshot.disciples).reduce((a, b) => a + b, 0)} · 弩车 {snapshot.siegeUnits}</b></div>
         <div><span>灵舟</span><b>{snapshot.boatStage} {Math.round(snapshot.boatProgress * 100)}%</b></div>
-        <div><span>遥测</span><b>{telemetry.fps} FPS · p99 {telemetry.p99FrameMs}ms</b></div>
-        <div><span>0.2 指标</span><b>退石 {telemetry.slotRefunds} · AI 阵亡 {telemetry.discipleDeaths} · 调防 {telemetry.rebalances}</b></div>
+        <div><span>遥测</span><b>{telemetry.fps} FPS · p99 {telemetry.p99FrameMs}ms · {telemetry.entityCount} 实体</b></div>
+        <div><span>0.3 指标</span><b>灵脉 {telemetry.activeVeins} · 灵髓 {telemetry.marrow} · 弩车 {telemetry.siegeUnits}</b></div>
       </div>
-      <div className="debug-foot">F1 关闭 · 滑块即时生效 · 4x 加速验证寒溟冬与血月</div>
+      <div className="debug-foot">F1 关闭 · 滑块即时生效并写入 localStorage · 4x 加速验证金丹雷劫与血月</div>
     </div>
   );
 }

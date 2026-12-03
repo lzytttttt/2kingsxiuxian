@@ -1,10 +1,12 @@
 /**
- * v0.2 打磨迭代可热调参数表。
+ * v0.2 打磨迭代可热调参数表（v0.3 增加 localStorage 持久化）。
  *
  * 唯一事实来源：docs/0.2-mvppolish/data/tuning_params_v0_2.json
  * 运行时通过 `TUNING` 单例读取；DevDebugPanel 可直接改写并在本局立即生效。
- * 注意：`TUNING` 不写入存档，调试改动只影响当前进程。
+ * v0.3：调参自动写入 localStorage（lingmai_tuning_override_v03），刷新页面仍保留；
+ * 「重置」会同时清空覆盖并恢复 JSON 基线。
  */
+import { TUNING_STORAGE_KEY } from './balance';
 import rawTuning from './tuning_params_v0_2.json';
 
 export interface MovementPhysicsTuning {
@@ -121,8 +123,76 @@ const DEFAULTS: TuningConfig = clone(rawTuning as unknown as TuningConfig);
 /** 运行时热调参数（DevDebugPanel 直接读写） */
 export const TUNING: TuningConfig = clone(DEFAULTS);
 
+const SECTIONS: (keyof TuningConfig)[] = [
+  'movementPhysics',
+  'stamina',
+  'inputFeel',
+  'sceneInteraction',
+  'cameraAndJuice',
+  'aiRules',
+];
+
+function storage(): Storage | null {
+  try {
+    if (typeof localStorage === 'undefined') return null;
+    return localStorage;
+  } catch {
+    return null;
+  }
+}
+
+function isNumberRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === 'object' && value !== null;
+}
+
+/** v0.3：读取 localStorage 覆盖值（仅接受数值字段，避免脏数据破坏手感） */
+function applyStoredOverrides(): void {
+  const s = storage();
+  if (!s) return;
+  try {
+    const raw = s.getItem(TUNING_STORAGE_KEY);
+    if (!raw) return;
+    const parsed = JSON.parse(raw) as Partial<Record<keyof TuningConfig, unknown>>;
+    for (const section of SECTIONS) {
+      const src = parsed[section];
+      if (!isNumberRecord(src)) continue;
+      const dst = TUNING[section] as unknown as Record<string, unknown>;
+      for (const [key, value] of Object.entries(src)) {
+        if (typeof value === 'number' && Number.isFinite(value) && typeof dst[key] === 'number') {
+          dst[key] = value;
+        }
+      }
+    }
+  } catch {
+    /* 忽略损坏的覆盖数据 */
+  }
+}
+
+applyStoredOverrides();
+
 export function defaultTuning(): TuningConfig {
   return clone(DEFAULTS);
+}
+
+/** v0.3：把当前热调结果写入 localStorage */
+export function persistTuning(): void {
+  const s = storage();
+  if (!s) return;
+  try {
+    s.setItem(TUNING_STORAGE_KEY, JSON.stringify(TUNING));
+  } catch {
+    /* 浏览器隐私模式可能禁用 localStorage */
+  }
+}
+
+export function hasStoredTuning(): boolean {
+  const s = storage();
+  if (!s) return false;
+  try {
+    return s.getItem(TUNING_STORAGE_KEY) !== null;
+  } catch {
+    return false;
+  }
 }
 
 export function resetTuning(): void {
@@ -134,6 +204,14 @@ export function resetTuning(): void {
   TUNING.sceneInteraction = fresh.sceneInteraction;
   TUNING.cameraAndJuice = fresh.cameraAndJuice;
   TUNING.aiRules = fresh.aiRules;
+  const s = storage();
+  if (s) {
+    try {
+      s.removeItem(TUNING_STORAGE_KEY);
+    } catch {
+      /* ignore */
+    }
+  }
 }
 
 export function exportTuningJson(): string {

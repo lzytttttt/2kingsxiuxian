@@ -20,9 +20,27 @@ export type StructureKind =
   | 'chest'
   | 'dock'
   | 'portal'
-  | 'cliff';
+  | 'cliff'
+  /** v0.3：宗门藏宝阁（极品灵髓跨局仓库） */
+  | 'vault'
+  /** v0.3：灵兽栏（已解锁坐骑免费切换） */
+  | 'stable'
+  /** v0.3：天工坊（制造破阵弩车） */
+  | 'workshop';
 
 export type ShopKind = 'sword' | 'hammer' | 'hoe' | 'knight' | 'bank' | 'farm_works';
+
+/** v0.3 灵兽坐骑：青风灵鹿 / 赤炎狻猊 / 玄冥灵龟 */
+export type MountType = 'deer' | 'lion' | 'turtle';
+
+export type HermitKind = 'array_master' | 'alchemist';
+
+export type SpiritVeinState = 'corrupted' | 'dormant' | 'building' | 'active';
+
+export type SiegeState = 'idle' | 'pushing' | 'firing' | 'destroyed';
+
+/** 伤害来源：镇狱魔将仅减免远程投射物，雷/近战/弩车全额生效 */
+export type DamageSource = 'melee' | 'projectile' | 'lightning' | 'siege' | 'aoe';
 
 export type ToolKind = 'sword' | 'hammer' | 'hoe' | 'shield';
 
@@ -48,8 +66,16 @@ export type DiscipleState =
   | 'graze'
   | 'dead';
 
-export type EnemyType = 'greedling' | 'masked' | 'floater';
-export type EnemyState = 'march' | 'attack' | 'steal' | 'flee' | 'grab' | 'carry' | 'dead';
+export type EnemyType = 'greedling' | 'masked' | 'floater' | 'breeder' | 'crusher';
+export type EnemyState =
+  | 'march'
+  | 'attack'
+  | 'steal'
+  | 'flee'
+  | 'grab'
+  | 'carry'
+  | 'charge'
+  | 'dead';
 
 export type WildlifeType = 'rabbit' | 'deer' | 'boar';
 
@@ -60,6 +86,8 @@ export interface AccessibilitySettings {
   screenShake: boolean;
   bloodFlash: boolean;
   largePrompts: boolean;
+  /** v0.3：手柄震动总开关（无手柄时自动跳过） */
+  gamepadVibration: boolean;
 }
 
 /** 砍倒古树后蔓延的草甸（灵兔刷新与坐骑食草区域） */
@@ -80,13 +108,107 @@ export interface SlotRefund {
   leaving: boolean;
 }
 
-/** 主殿 Lv.3 筑基雷劫演出 */
+/** 雷劫状态：tier1 = 主殿 Lv3 筑基演出；tier2 = 主动金丹雷劫博弈 */
 export interface TribulationState {
   active: boolean;
   timer: number;
   total: number;
   bolts: number;
   nextBolt: number;
+  tier: 1 | 2;
+  /** 与血月/血月前夜重叠：劫潮增强，成功奖励翻倍 */
+  overlapBloodMoon: boolean;
+  /** 已完成渡劫的层级：1=筑基，2=金丹 */
+  completedTiers: number[];
+  /** tier2 统计：天雷被雷塔/金符导引次数 */
+  redirected: number;
+  /** tier2 统计：直接轰击防线的次数 */
+  wallHits: number;
+}
+
+/** v0.3 地脉灵眼（灵脉节点） */
+export interface SpiritVeinNode {
+  id: string;
+  x: number;
+  state: SpiritVeinState;
+  /** 施工剩余秒数 */
+  buildProgress: number;
+  buildTotal: number;
+  fed: number;
+  /** 污染来源魔隙 id（用于文案与净化判定） */
+  linkedPortalId: string | null;
+  pulse: number;
+}
+
+/** v0.3 野外灵髓石匣（极品灵髓，不可再生） */
+export interface MarrowChest {
+  id: string;
+  x: number;
+  amount: number;
+  opened: boolean;
+}
+
+/** v0.3 灵兽栖息地 */
+export interface MountHabitat {
+  mountType: MountType;
+  x: number;
+  discovered: boolean;
+  /** 契约已投入灵石（与灵髓门槛共同结算） */
+  fed: number;
+}
+
+/** v0.3 隐士高人 */
+export interface Hermit {
+  id: string;
+  kind: HermitKind;
+  x: number;
+  y: number;
+  hutX: number;
+  state: 'hut' | 'riding' | 'wandering' | 'captured' | 'assigned';
+  assignedBuildingId: string | null;
+  /** 传承再起后保留的已结识状态（再次迎请免灵髓） */
+  unlocked: boolean;
+  anim: number;
+}
+
+/** v0.3 破阵弩车（灵能战车） */
+export interface SiegeUnit {
+  id: string;
+  side: -1 | 1;
+  x: number;
+  hp: number;
+  maxHp: number;
+  state: SiegeState;
+  /** 当前推算车阵修人数（由 AI 任务板实时统计） */
+  crew: number;
+  fireCooldown: number;
+  anim: number;
+  targetX: number;
+}
+
+/** v0.3 护体灵丹（聚灵丹炉逐日炼制的地面拾取物） */
+export interface Pill {
+  id: number;
+  x: number;
+  y: number;
+  age: number;
+  settled: boolean;
+}
+
+/** v0.3 掉落的极品灵髓（可被妖魔抢夺，也可被掌门拾回） */
+export interface MarrowDrop {
+  id: number;
+  x: number;
+  y: number;
+  vy: number;
+  age: number;
+  settled: boolean;
+  claimedBy: number | null;
+}
+
+/** v0.3 宗门藏宝阁（跨局永久保留的极品灵髓） */
+export interface VaultState {
+  marrow: number;
 }
 
 export interface Toast {
@@ -162,6 +284,19 @@ export interface Player {
   sanctuaryHold: number;
   /** 转向扬尘计数 */
   skidTimer: number;
+  /** v0.3：随身携带的极品灵髓（上限 3） */
+  marrow: number;
+  /** v0.3：当前坐骑 */
+  mountType: MountType;
+  /** v0.3：已解锁坐骑（在灵兽栏免费切换） */
+  unlockedMounts: MountType[];
+  /** v0.3：马背上搭载的隐士 id */
+  carryingHermitId: string | null;
+  /** v0.3：玄水护罩剩余吸收量 / 持续时间 */
+  shieldHp: number;
+  shieldTimer: number;
+  /** v0.3：灵脉传送冷却 */
+  teleportCooldown: number;
 }
 
 export interface Structure {
@@ -197,6 +332,9 @@ export interface Structure {
   warnTimer: number;
   /** v0.2：裂隙反扑阈值阶段 0..4 */
   warnStage: number;
+  /** v0.3：玄水护罩吸收量 / 剩余时间（阵墙） */
+  shieldHp: number;
+  shieldTimer: number;
 }
 
 export interface Tree {
@@ -255,7 +393,7 @@ export interface Disciple {
   stateTime: number;
   targetX: number;
   targetId: string | null;
-  task: 'repair' | 'chop' | 'build' | 'boat' | null;
+  task: 'repair' | 'chop' | 'build' | 'boat' | 'vein' | 'siege' | null;
   carry: number;
   hp: number;
   maxHp: number;
@@ -280,6 +418,11 @@ export interface Disciple {
   /** v0.2：防卡死采样 */
   lastX: number;
   stuckTimer: number;
+  /** v0.3：玄水护罩（金丹护法 / 前线弟子） */
+  shieldHp: number;
+  shieldTimer: number;
+  /** v0.3：护体灵丹（抵挡一次被缴械/击倒） */
+  pillBuff: boolean;
 }
 
 export interface Enemy {
@@ -307,6 +450,14 @@ export interface Enemy {
   fromX: number;
   /** v0.2：受击纯白闪烁剩余秒数 */
   flash: number;
+  /** v0.3：携带的极品灵髓（击杀可夺回） */
+  carryingMarrow: number;
+  /** v0.3：摄魂魔蝠抓走的隐士 id */
+  grabHermitId: string | null;
+  /** v0.3：噬灵魔母产卵冷却（秒） */
+  spawnCooldown: number;
+  /** v0.3：镇狱魔将正面远程减伤（0..1） */
+  armorReduction: number;
 }
 
 export interface Wildlife {
@@ -330,7 +481,7 @@ export interface Wildlife {
 
 export interface Projectile {
   id: number;
-  kind: 'sword' | 'shock';
+  kind: 'sword' | 'shock' | 'siege';
   x: number;
   y: number;
   tx: number;
@@ -344,11 +495,26 @@ export interface Projectile {
   targetId: number | null;
   splash: number;
   anim: number;
+  /** v0.3：弩车重箭可穿透的剩余目标数 */
+  pierce: number;
+  /** v0.3：伤害来源（镇狱魔将减伤判定） */
+  source: DamageSource;
 }
 
 export interface Vfx {
   id: number;
-  kind: 'spark' | 'coin' | 'ring' | 'lightning' | 'dust' | 'blood' | 'heal' | 'splash';
+  kind:
+    | 'spark'
+    | 'coin'
+    | 'ring'
+    | 'lightning'
+    | 'dust'
+    | 'blood'
+    | 'heal'
+    | 'splash'
+    | 'flame'
+    | 'shield'
+    | 'marrow';
   x: number;
   y: number;
   vx: number;
@@ -442,6 +608,22 @@ export interface Stats {
   rebalances: number;
   /** v0.2 遥测：长按确认砍伐护庙古树次数 */
   sanctuaryChops: number;
+  /** v0.3：拾取极品灵髓数量 */
+  marrowCollected: number;
+  /** v0.3：消耗极品灵髓数量（坐骑 / 隐士） */
+  marrowSpent: number;
+  /** v0.3：激活灵脉数量 */
+  veinsActivated: number;
+  /** v0.3：解锁坐骑数量 */
+  mountsUnlocked: number;
+  /** v0.3：迎请隐士数量 */
+  hermitsRecruited: number;
+  /** v0.3：金丹渡劫成功次数 */
+  tribulationsPassed: number;
+  /** v0.3：破阵弩车射击次数 */
+  siegeShots: number;
+  /** v0.3：聚灵丹炉炼制护体灵丹数量 */
+  pillsBrewed: number;
 }
 
 export interface VictoryInfo {
@@ -509,6 +691,32 @@ export interface World {
   aiRebalanceDay: number;
   /** 今夜血月主攻方向（用于两翼威胁权重） */
   bloodMoonSide: -1 | 1;
+  /** v0.3：当前洞天 id（为第二重洞天预留） */
+  levelId: string;
+  /** v0.3：宗门藏宝阁 */
+  vault: VaultState;
+  /** v0.3：地脉灵眼 */
+  spiritVeins: SpiritVeinNode[];
+  /** v0.3：野外灵髓石匣 */
+  marrowChests: MarrowChest[];
+  /** v0.3：灵兽栖息地 */
+  habitats: MountHabitat[];
+  /** v0.3：隐士高人 */
+  hermits: Hermit[];
+  /** v0.3：破阵弩车 */
+  siegeUnits: SiegeUnit[];
+  /** v0.3：护体灵丹 */
+  pills: Pill[];
+  /** v0.3：掉落的极品灵髓 */
+  marrowDrops: MarrowDrop[];
+  /** v0.3：金丹道统（渡劫成功永久增益，解锁弩车工坊） */
+  daoFoundation: boolean;
+  /** v0.3：黎明灵脉共鸣为阵墙回血的剩余时间 */
+  wallHealTimer: number;
+  /** v0.3：云游散商当日是否已资助（每日限 1 次） */
+  merchantUsedDay: number;
+  /** v0.3：累计血月夜数（决定血月倍率梯度） */
+  bloodMoonCount: number;
 }
 
 /** React HUD 低频快照 */
@@ -556,6 +764,26 @@ export interface HudSnapshot {
   tired: boolean;
   bagWarning: boolean;
   settings: AccessibilitySettings;
+  /** v0.3 灵髓与灵兽 */
+  marrow: number;
+  marrowCap: number;
+  vaultMarrow: number;
+  mountType: MountType;
+  mountName: string;
+  mountSkillReady: boolean;
+  carryingHermit: string | null;
+  /** v0.3 灵脉 */
+  veinsActive: number;
+  veinsTotal: number;
+  veinsTeleportReady: boolean;
+  /** v0.3 金丹道统 / 雷劫 */
+  daoFoundation: boolean;
+  tribulationActive: boolean;
+  tribulationTier: number;
+  tribulationRemaining: number;
+  tribulationOverlap: boolean;
+  /** v0.3 弩车 */
+  siegeUnits: number;
 }
 
 /** 开发遥测（仅本地，不上传） */
@@ -567,11 +795,18 @@ export interface Telemetry {
   slotRefunds: number;
   discipleDeaths: number;
   rebalances: number;
+  /** v0.3 */
+  activeVeins: number;
+  marrow: number;
+  siegeUnits: number;
+  enemies: number;
 }
 
 export interface LevelConfig {
   levelId: string;
   name: string;
+  /** v0.3：洞天主题（第二重洞天预留） */
+  theme?: 'qingyun' | 'fire_abyss' | 'frost_sea';
   worldBounds: { minX: number; maxX: number; groundY: number };
   timeConfig: {
     dayDurationSec: number;
@@ -583,6 +818,16 @@ export interface LevelConfig {
   };
   playerSpawn: { x: number; initialSpiritStones: number; mountId: string };
   landmarks: LandmarkConfig[];
+  /** v0.3 灵脉节点 */
+  spiritVeins?: { id: string; x: number }[];
+  /** v0.3 灵髓石匣 */
+  marrowChests?: { id: string; x: number; amount: number }[];
+  /** v0.3 灵兽栖息地 */
+  mountHabitats?: { mountType: MountType; x: number }[];
+  /** v0.3 隐士茅庐 */
+  hermitHuts?: { kind: HermitKind; x: number }[];
+  /** v0.3 季节覆写（地火旱季 / 霜海长冬，第二重洞天预留） */
+  seasonOverrides?: { summerDays?: number; winterPenalty?: number };
   victoryCondition: {
     requiredDestroyedPortals: string[];
     boatLaunchedAtDock: boolean;
@@ -597,6 +842,8 @@ export interface LandmarkConfig {
   cost?: number;
   buffDays?: number;
   stones?: number;
+  /** v0.3：灵髓石匣数量 */
+  marrow?: number;
   protectedTreeRadius?: number;
   keelCost?: number;
   plankTotalCost?: number;

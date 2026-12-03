@@ -51,12 +51,41 @@ const EMPTY_SNAPSHOT: HudSnapshot = {
     discipleDeaths: 0,
     rebalances: 0,
     sanctuaryChops: 0,
+    marrowCollected: 0,
+    marrowSpent: 0,
+    veinsActivated: 0,
+    mountsUnlocked: 0,
+    hermitsRecruited: 0,
+    tribulationsPassed: 0,
+    siegeShots: 0,
+    pillsBrewed: 0,
   },
   stamina: 100,
   staminaMax: 100,
   tired: false,
   bagWarning: false,
-  settings: { screenShake: true, bloodFlash: true, largePrompts: false },
+  settings: {
+    screenShake: true,
+    bloodFlash: true,
+    largePrompts: false,
+    gamepadVibration: true,
+  },
+  marrow: 0,
+  marrowCap: 3,
+  vaultMarrow: 0,
+  mountType: 'deer',
+  mountName: '青风灵鹿',
+  mountSkillReady: true,
+  carryingHermit: null,
+  veinsActive: 0,
+  veinsTotal: 4,
+  veinsTeleportReady: false,
+  daoFoundation: false,
+  tribulationActive: false,
+  tribulationTier: 1,
+  tribulationRemaining: 0,
+  tribulationOverlap: false,
+  siegeUnits: 0,
 };
 
 export default function App() {
@@ -213,12 +242,15 @@ export default function App() {
                   <li><b>A / D · ← / →</b> 驾驭灵兽巡山，双击同向自动疾驰</li>
                   <li><b>Shift</b> 灵力疾驰；停步 0.45s 自动食草回气</li>
                   <li><b>S / ↓ / 空格</b> 短按投 1 枚灵石；长按 0.18s 后匀速连投</li>
-                  <li><b>W / ↑</b> 神驹神通「踏云震气」，短时疾行</li>
+                  <li><b>W / ↑</b> 灵兽神通：灵鹿踏云 / 狻猊吐息 / 灵龟护罩（CD 11–16s）</li>
+                  <li><b>T</b> 大周天灵脉传送：站在已激活阵眼，消耗 1 灵石瞬移</li>
                   <li><b>Esc / P</b> 暂停；<b>M</b> 静音；<b>F1</b> 调试面板</li>
                 </ul>
                 <p className="help-tip">
-                  白日经营、黄昏回撤、黑夜守墙。护庙古树须长按确认才会被砍；
-                  槽位未满中途离开，投入的灵石会自动退回。摧毁东侧两处魔隙后推舟入海，即可通关第一重洞天。
+                  白日经营、黄昏回撤、黑夜守墙。灵眼须先清理周边古树并立起阵墙，
+                  投入 8 灵石由阵修布阵；三处共鸣解锁全图传送。主殿 Lv3 后可携 12 灵石
+                  主动开启金丹雷劫——雷塔或金符能导引天雷，否则阵墙硬扛。
+                  野外灵髓石匣与魔隙掉落「极品灵髓」，用于契约灵兽、迎请隐士。
                 </p>
                 <button className="ink-btn" onClick={() => setShowHelp(false)}>合上手札</button>
               </div>
@@ -227,7 +259,7 @@ export default function App() {
         </div>
       </div>
       <div className="app-footer">
-        <span>灵脉双尊 0.2 · 体验精雕 · 第一重洞天「青云初境」</span>
+        <span>灵脉双尊 0.3 · 灵脉深耕 · 第一重洞天「青云初境」</span>
         <span className="app-footer-hint">H 手札 · F1 调试 · M 静音</span>
       </div>
     </div>

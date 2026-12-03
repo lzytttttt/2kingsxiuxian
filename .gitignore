@@ -1,6 +1,7 @@
 node_modules/
 dist/
 .sim-build/
+.tmp/
 shots/
 .vercel/
 .vite/

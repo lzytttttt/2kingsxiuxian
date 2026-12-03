@@ -4,8 +4,11 @@ import {
   ECON,
   ENEMY,
   HALL,
+  MARROW,
+  MOUNTS,
   PLAYER,
   SAVE_VERSION,
+  VEIN,
   VIEW,
   levelConfig,
 } from '../config/balance';
@@ -18,6 +21,10 @@ import type {
   EnemyType,
   GrassPatch,
   GuideState,
+  Hermit,
+  MarrowDrop,
+  MountHabitat,
+  SpiritVeinNode,
   Structure,
   StructureKind,
   Toast,
@@ -31,8 +38,6 @@ import type {
   World,
 } from './types';
 
-let toastSeed = 1;
-
 export function bagCapFor(hallLevel: number): number {
   return PLAYER.bagBase + hallLevel * PLAYER.bagPerHall;
 }
@@ -43,12 +48,13 @@ export function makeStructure(
   x: number,
   extra: Partial<Structure> = {},
 ): Structure {
+  const singleLevel = kind === 'vault' || kind === 'stable' || kind === 'workshop' || kind === 'merchant';
   return {
     id,
     kind,
     x,
     level: 0,
-    maxLevel: kind === 'hall' ? HALL.levels : kind === 'farm' ? 2 : kind === 'merchant' ? 1 : 3,
+    maxLevel: kind === 'hall' ? HALL.levels : kind === 'farm' ? 2 : singleLevel ? 1 : 3,
     hp: 0,
     maxHp: 0,
     buildTime: 0,
@@ -68,6 +74,8 @@ export function makeStructure(
     facing: x < 0 ? -1 : 1,
     warnTimer: 0,
     warnStage: 0,
+    shieldHp: 0,
+    shieldTimer: 0,
     ...extra,
   };
 }
@@ -77,7 +85,7 @@ function treesNear(world: World, x: number, radius: number): Tree[] {
 }
 
 function addToastInternal(world: World, text: string, kind: ToastKind): void {
-  const toast: Toast = { id: toastSeed++, text, kind, ttl: 4.5, maxTtl: 4.5 };
+  const toast: Toast = { id: world.nextId++, text, kind, ttl: 4.5, maxTtl: 4.5 };
   world.toasts.push(toast);
   if (world.toasts.length > 5) world.toasts.shift();
 }
@@ -187,6 +195,9 @@ export function makeDisciple(world: World, role: DiscipleRole, x: number): Disci
     taskKey: '',
     lastX: x,
     stuckTimer: 0,
+    shieldHp: 0,
+    shieldTimer: 0,
+    pillBuff: false,
   };
   world.disciples.push(d);
   return d;
@@ -194,7 +205,7 @@ export function makeDisciple(world: World, role: DiscipleRole, x: number): Disci
 
 export function makeEnemy(world: World, type: EnemyType, x: number): Enemy {
   const cfg = ENEMY[type];
-  const hp = type === 'masked' ? cfg.hp : cfg.hp;
+  const hp = cfg.hp;
   const e: Enemy = {
     id: world.nextId++,
     type,
@@ -219,9 +230,64 @@ export function makeEnemy(world: World, type: EnemyType, x: number): Enemy {
     carryTimer: 0,
     fromX: x,
     flash: 0,
+    carryingMarrow: 0,
+    grabHermitId: null,
+    spawnCooldown: type === 'breeder' ? 7 : type === 'crusher' ? 6 : 0,
+    armorReduction: type === 'crusher' ? 0.4 : 0,
   };
   world.enemies.push(e);
   return e;
+}
+
+/** v0.3：掉落极品灵髓（可被妖魔抢夺） */
+export function spawnMarrowDrop(world: World, x: number, y = VIEW.groundY - 24): MarrowDrop {
+  const drop: MarrowDrop = {
+    id: world.nextId++,
+    x,
+    y,
+    vy: -60 - Math.random() * 30,
+    age: 0,
+    settled: false,
+    claimedBy: null,
+  };
+  world.marrowDrops.push(drop);
+  if (world.marrowDrops.length > 12) world.marrowDrops.shift();
+  return drop;
+}
+
+export function activeVeins(world: World): SpiritVeinNode[] {
+  return world.spiritVeins.filter((v) => v.state === 'active');
+}
+
+/** 小周天：东西各至少一处灵眼激活 */
+export function hasSmallCirculation(world: World): boolean {
+  const west = world.spiritVeins.some((v) => v.state === 'active' && v.x < 0);
+  const east = world.spiritVeins.some((v) => v.state === 'active' && v.x > 0);
+  return west && east;
+}
+
+/** 大周天：三处及以上灵眼激活，解锁全图灵脉传送 */
+export function hasGreatCirculation(world: World): boolean {
+  return activeVeins(world).length >= 3;
+}
+
+export function activeVeinCount(world: World): number {
+  return activeVeins(world).length;
+}
+
+export function getHermit(world: World, id: string | null): Hermit | null {
+  if (!id) return null;
+  return world.hermits.find((h) => h.id === id) ?? null;
+}
+
+export function makeMountHabitats(): MountHabitat[] {
+  const configured = levelConfig.mountHabitats ?? [];
+  return configured.map((h) => ({
+    mountType: h.mountType,
+    x: h.x,
+    discovered: h.mountType === 'deer',
+    fed: 0,
+  }));
 }
 
 export function makeWildlife(world: World, type: WildlifeType, x: number): Wildlife {
@@ -333,6 +399,13 @@ export function createWorld(seed = Math.floor(Math.random() * 1e9)): World {
       bufferedThrow: 0,
       sanctuaryHold: 0,
       skidTimer: 0,
+      marrow: 0,
+      mountType: 'deer',
+      unlockedMounts: ['deer'],
+      carryingHermitId: null,
+      shieldHp: 0,
+      shieldTimer: 0,
+      teleportCooldown: 0,
     },
     bag: levelConfig.playerSpawn.initialSpiritStones,
     bagCap: bagCapFor(0),
@@ -413,6 +486,14 @@ export function createWorld(seed = Math.floor(Math.random() * 1e9)): World {
       discipleDeaths: 0,
       rebalances: 0,
       sanctuaryChops: 0,
+      marrowCollected: 0,
+      marrowSpent: 0,
+      veinsActivated: 0,
+      mountsUnlocked: 0,
+      hermitsRecruited: 0,
+      tribulationsPassed: 0,
+      siegeShots: 0,
+      pillsBrewed: 0,
     },
     victory: null,
     defeat: null,
@@ -425,14 +506,39 @@ export function createWorld(seed = Math.floor(Math.random() * 1e9)): World {
       screenShake: true,
       bloodFlash: true,
       largePrompts: false,
+      gamepadVibration: true,
     },
     grass: [],
     slotRefund: null,
-    tribulation: { active: false, timer: 0, total: 0, bolts: 0, nextBolt: 0 },
+    tribulation: {
+      active: false,
+      timer: 0,
+      total: 0,
+      bolts: 0,
+      nextBolt: 0,
+      tier: 1,
+      overlapBloodMoon: false,
+      completedTiers: [],
+      redirected: 0,
+      wallHits: 0,
+    },
     hitstop: 0,
     aiWallSignature: '',
     aiRebalanceDay: 0,
     bloodMoonSide: -1,
+    levelId: levelConfig.levelId,
+    vault: { marrow: 0 },
+    spiritVeins: [],
+    marrowChests: [],
+    habitats: makeMountHabitats(),
+    hermits: [],
+    siegeUnits: [],
+    pills: [],
+    marrowDrops: [],
+    daoFoundation: false,
+    wallHealTimer: 0,
+    merchantUsedDay: 0,
+    bloodMoonCount: 0,
   };
 
   const typeMap: Record<string, StructureKind> = {
@@ -442,12 +548,16 @@ export function createWorld(seed = Math.floor(Math.random() * 1e9)): World {
     portal_dock: 'portal',
     vagrant_camp: 'camp',
     spirit_chest: 'chest',
+    marrow_chest: 'chest',
     farm_slot: 'farm',
     wall_slot: 'wall',
     tower_slot: 'tower',
     sect_hall: 'hall',
     merchant_hut: 'merchant',
     dock_and_lighthouse: 'dock',
+    treasure_vault: 'vault',
+    mount_stable: 'stable',
+    siege_workshop: 'workshop',
   };
 
   for (const lm of levelConfig.landmarks) {
@@ -469,7 +579,9 @@ export function createWorld(seed = Math.floor(Math.random() * 1e9)): World {
       extra.maxLevel = 1;
     }
     if (kind === 'chest') {
-      extra.stock = lm.stones ?? 10;
+      const marrowChest = lm.type === 'marrow_chest';
+      extra.stock = marrowChest ? lm.marrow ?? MARROW.chestAmount : lm.stones ?? 10;
+      extra.variant = marrowChest ? 'marrow' : 'stones';
       extra.active = false;
       extra.level = 1;
     }
@@ -496,7 +608,68 @@ export function createWorld(seed = Math.floor(Math.random() * 1e9)): World {
     if (kind === 'dock') {
       extra.variant = 'dock';
     }
+    if (kind === 'vault') {
+      extra.variant = 'vault';
+      extra.level = 1;
+      extra.maxLevel = 1;
+    }
+    if (kind === 'stable') {
+      extra.variant = 'stable';
+      extra.level = 1;
+      extra.maxLevel = 1;
+    }
+    if (kind === 'workshop') {
+      extra.variant = 'siege';
+      extra.level = 1;
+      extra.maxLevel = 1;
+      extra.active = false;
+    }
     world.structures.push(makeStructure(lm.id, kind, lm.x, extra));
+  }
+
+  // v0.3 灵髓石匣（独立记录，供 HUD / 存档 / 探索统计）
+  for (const chest of levelConfig.marrowChests ?? []) {
+    world.marrowChests.push({
+      id: chest.id,
+      x: chest.x,
+      amount: chest.amount,
+      opened: false,
+    });
+  }
+
+  // v0.3 地脉灵眼：靠近活跃魔隙则被污染，摧毁魔隙后自动净化
+  for (const node of levelConfig.spiritVeins ?? []) {
+    const corruptor = world.structures.find(
+      (s) =>
+        s.kind === 'portal' &&
+        !s.destroyed &&
+        Math.abs(s.x - node.x) <= VEIN.corruptPortalRange,
+    );
+    world.spiritVeins.push({
+      id: node.id,
+      x: node.x,
+      state: corruptor ? 'corrupted' : 'dormant',
+      buildProgress: 0,
+      buildTotal: 0,
+      fed: 0,
+      linkedPortalId: corruptor?.id ?? null,
+      pulse: rng() * Math.PI * 2,
+    });
+  }
+
+  // v0.3 隐士茅庐
+  for (const hut of levelConfig.hermitHuts ?? []) {
+    world.hermits.push({
+      id: `hermit_${hut.kind}`,
+      kind: hut.kind,
+      x: hut.x,
+      y: VIEW.groundY,
+      hutX: hut.x,
+      state: 'hut',
+      assignedBuildingId: null,
+      unlocked: false,
+      anim: rng() * 4,
+    });
   }
 
   // 主殿周边伴生建筑

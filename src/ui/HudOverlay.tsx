@@ -52,6 +52,14 @@ export function HudOverlay({ snapshot }: { snapshot: HudSnapshot }) {
             <span className="stone-cap">/ {s.bagCap}</span>
             {s.bagWarning && <span className="bag-full-pill">袋满</span>}
             {s.bank > 0 && <span className="bank-pill">聚宝堂 {s.bank}</span>}
+            <span className={`marrow-chip ${s.marrow > 0 ? 'has' : ''}`} title="极品灵髓 · 上限 3">
+              髓 <b>{s.marrow}</b>/{s.marrowCap}
+            </span>
+            {s.vaultMarrow > 0 && (
+              <span className="vault-pill" title="宗门藏宝阁 · 跨局保留">
+                阁 {s.vaultMarrow}
+              </span>
+            )}
             <span className={`crown-chip ${s.hasCrown ? 'crown-ok' : 'crown-lost'}`}>印</span>
           </div>
           <div className="roles">
@@ -63,8 +71,31 @@ export function HudOverlay({ snapshot }: { snapshot: HudSnapshot }) {
             ))}
             <span className="enemy-count">魔<b>{s.enemiesAlive}</b></span>
           </div>
+          <div className="v03-row">
+            <span className="mount-chip" title="当前灵兽坐骑">
+              {s.mountName}
+            </span>
+            <span className={`skill-chip ${s.mountSkillReady ? 'ready' : ''}`} title="W · 灵兽神通">
+              W 神通
+            </span>
+            <span className="vein-chip" title="地脉灵眼共鸣">
+              灵脉 <b>{s.veinsActive}</b>/{s.veinsTotal}
+            </span>
+            {s.veinsTeleportReady && <span className="teleport-chip">T 传送</span>}
+            {s.daoFoundation && <span className="dao-chip">金丹道统</span>}
+            {s.siegeUnits > 0 && <span className="siege-chip">弩车 {s.siegeUnits}</span>}
+            {s.carryingHermit && <span className="hermit-chip">护送隐士</span>}
+          </div>
         </div>
       </div>
+
+      {s.tribulationActive && (
+        <div className={`tribulation-banner ${s.tribulationOverlap ? 'overlap' : ''}`}>
+          <b>{s.tribulationTier === 2 ? '金丹雷劫' : '筑基雷劫'}</b>
+          <span>余 {s.tribulationRemaining}s</span>
+          {s.tribulationOverlap && <em>血煞天劫 · 奖励翻倍</em>}
+        </div>
+      )}
 
       <div className="toast-stack">
         {s.toasts.slice(-4).map((t) => (
@@ -90,6 +121,18 @@ export function HudOverlay({ snapshot }: { snapshot: HudSnapshot }) {
             <span className="quest-label">东侧魔隙</span>
             <span className={s.portalsLeft > 0 ? 'quest-warn' : 'quest-done'}>
               {s.portalsLeft > 0 ? `${s.portalsLeft} 处未净` : '已尽数摧毁'}
+            </span>
+          </div>
+          <div className="quest-line">
+            <span className="quest-label">地脉灵脉</span>
+            <span className={s.veinsActive >= 3 ? 'quest-done' : 'quest-value'}>
+              {s.veinsActive} 处共鸣{s.veinsActive >= 3 ? ' · 大周天' : s.veinsActive >= 1 ? ' · 小周天' : ''}
+            </span>
+          </div>
+          <div className="quest-line">
+            <span className="quest-label">金丹道统</span>
+            <span className={s.daoFoundation ? 'quest-done' : 'quest-value'}>
+              {s.daoFoundation ? '已铸金丹' : s.hallLevel >= 3 ? '可启雷劫' : '待主殿 Lv3'}
             </span>
           </div>
           <div className="quest-line">

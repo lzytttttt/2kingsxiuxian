@@ -28,7 +28,7 @@ export function ResultModal({ snapshot, onRestart, onInherit }: Props) {
         </h2>
         <p className="result-desc">
           {victory
-            ? '灵舟乘风，云海开道。你携宗门弟子越过第一重洞天，遥望丹霞药谷的赤霞与药香。'
+            ? '灵舟乘风，云海开道。你携宗门弟子与藏宝阁灵髓越过第一重洞天，遥望第二重洞天的赤霞与药香。'
             : d?.reason ?? '护道金印沉入魔渊，山门灯火次第熄灭。'}
         </p>
 
@@ -56,6 +56,18 @@ export function ResultModal({ snapshot, onRestart, onInherit }: Props) {
           <div>
             <span className="stat-label">斩魔</span>
             <span className="stat-value">{snapshot.stats.enemiesKilled}</span>
+          </div>
+          <div>
+            <span className="stat-label">极品灵髓</span>
+            <span className="stat-value">{snapshot.stats.marrowCollected}</span>
+          </div>
+          <div>
+            <span className="stat-label">灵脉共鸣</span>
+            <span className="stat-value">{snapshot.veinsActive}/{snapshot.veinsTotal}</span>
+          </div>
+          <div>
+            <span className="stat-label">金丹道统</span>
+            <span className="stat-value">{snapshot.daoFoundation ? '已铸' : '未成'}</span>
           </div>
         </div>
 
